@@ -8,7 +8,7 @@ Osobna aplikacija za jednog primarnog korisnika, kao zamjena za organizaciju oba
 
 Naziv je Trenio. Korisnik je potvrdio da je za početak dovoljan rad uz internet. Uređivanje bez interneta nije zahtjev prve verzije.
 
-Glavna navigacija: Pregled, Kategorije i brzo dodavanje. Pregled ima samo tabove Danas i Trenutno. Arhiva i pretraga dostupne su kao pomoćne radnje. Planovi i ideje ne dobivaju zasebne glavne navigacijske ekrane.
+Glavna navigacija: Pregled, Kategorije i brzo dodavanje. Pregled ima tabove Danas, Trenutno i Nadolazeće. Arhiva i pretraga dostupne su kao pomoćne radnje. Planovi i ideje ne dobivaju zasebne glavne navigacijske ekrane.
 
 ## Sadržaj i ponašanje
 
@@ -17,6 +17,7 @@ Glavna navigacija: Pregled, Kategorije i brzo dodavanje. Pregled ima samo tabove
 - Aktivni zadaci s rokom automatski šalju pojedinačne push podsjetnike u 9:00 po Zagrebu tri dana prije roka, na dan roka i prvi dan nakon isteka. Termin se računa iz aktualnog roka, a nadoknada prethodnih dana se preskače. Dodatni ručni podsjetnik po zadatku i dalje je dostupan. Push se uključuje jednom na uređaju kroz izbornik Više mogućnosti. Obavijest prikazuje naziv zadatka i otvara njegov obrazac.
 - Naziv je dovoljan za unos zadatka. Predloženo razrješenje kategorije: neobavezna kategorija, prikaz Bez kategorije, a pri unosu unutar kategorije ona je unaprijed odabrana.
 - Danas prikazuje aktivne zadatke planirane za danas, s današnjim rokom i s isteklim rokom. Jedan zadatak prikazuje se samo jednom unutar tog taba.
+- Nadolazeće prikazuje aktivne zadatke koji imaju planirani datum ili rok od sutra do uključivo sedmog ili tridesetog dana po Zagrebu. Početni izbor je 7 dana. Zadatak se prikazuje jednom prema najbližem datumu u razdoblju. Već započeti zadatak s budućim rokom može biti i u Danas. Novi zadatak iz ovog taba predlaže sutrašnji datum. Buduća ponavljanja ulaze u popis nakon dovršetka prethodnog primjerka.
 - Trenutno prikazuje ručno prikvačeni sadržaj redom: zadaci, bilješke, ideje, planovi. Uklanjanje prikvačivanja ne briše izvornu stavku. Prikazi referenciraju isti zapis.
 - Dovršeni zadaci nestaju iz aktivnih prikaza i dostupni su u arhivi. Vraćanje ponovno aktivira isti zapis.
 - Aktivni zadaci u Danas, Trenutno, kategorijama i pretrazi idu kronološki po roku, od isteklih prema nadolazećima. Zadaci bez roka su na kraju. U Danas se oni dalje redaju po planiranom datumu. U pretrazi naslov odlučuje kod jednakog roka, uz prednost točnog naslova.
@@ -38,9 +39,17 @@ Prva svakodnevno upotrebljiva verzija uključuje:
 
 Nadogradnje objavljene 28. 10.: planovi, ideje, povezivanje checkboxa i koraka sa zadacima, pretvorba ideje u plan i pretraga.
 
-Izvan prve verzije: AI asistent, timska suradnja, napredna analitika, gamifikacija, složene integracije i sinkronizacija offline izmjena. Podsjetnici, ponavljajući zadaci, privici i automatski uvoz iz Samsung Notesa nisu definirani zahtjevi.
+Izvan prve verzije ostaju AI asistent, timska suradnja, napredna analitika, gamifikacija, složene integracije, sinkronizacija offline izmjena, privici i automatski uvoz iz Samsung Notesa.
 
 Korisnik je 29. 10. zatražio bilježenje mogućih nadogradnji za kasnije i posebno izdvojio podsjetnike. Kandidati i pitanja za definiranje opsega nalaze se u odjeljku Potencijalne nadogradnje za kasnije u ROADMAP.md. Popis nije odobrenje implementacije.
+
+## Ponavljanje zadataka — 17. 12. 2026.
+
+Aktivnom zadatku s planiranim datumom, rokom ili oboma može se odabrati dnevno, tjedno, mjesečno ili godišnje ponavljanje. Ako su zadana oba datuma, rok mora biti na dan planiranja ili kasnije. Bez ponavljanja ostaje zadana opcija.
+
+Dovršavanje sprema trenutačni primjerak u arhivu i odmah stvara jedan novi zadatak. Oba datuma pomiču se za jedan interval. Zadaci idu redom čak i kad kasne. Za 1.–10. siječnja slijedi 1.–10. veljače i ako je siječanjski zadatak dovršen u ožujku. U kraćem mjesecu vrijedi zadnji dostupan dan, zatim se vraća izvorni dan kad je dostupan. Isto vrijedi za 29. veljače pri godišnjem ponavljanju.
+
+Novi primjerak nasljeđuje naziv, kategoriju i prikvačivanje. Automatski podsjetnici prate novi rok. Ručni podsjetnik vrijedi za pojedini primjerak. Veza s checkboxom ostaje na izvornom zadatku, a dovršavanje checkboxom također stvara sljedeći primjerak. Vraćanje iz arhive otvara samo taj stari zadatak bez ponavljanja. Za zaustavljanje niza na aktivnom zadatku odaberi Bez ponavljanja i spremi.
 
 ## Planovi — prva nadogradnja
 

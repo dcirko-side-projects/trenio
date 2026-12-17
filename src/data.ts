@@ -9,7 +9,7 @@ export const configurationIncomplete = Boolean(url) !== Boolean(key)
 
 export class VersionConflict extends Error {}
 
-type TaskRow = { id: string; title: string; category_id: string | null; planned_date: string | null; due_date: string | null; remind_at?: string | null; completed_at: string | null; pinned: boolean; version: number }
+type TaskRow = { id: string; title: string; category_id: string | null; planned_date: string | null; due_date: string | null; repeat_frequency: NonNullable<Task['recurrence']>['frequency'] | null; repeat_planned_day: number | null; repeat_due_day: number | null; remind_at?: string | null; completed_at: string | null; pinned: boolean; version: number }
 type NoteRow = { kind: 'note' | 'plan' | 'idea'; id: string; title: string; category_id: string | null; body: JSONContent; archived_at: string | null; pinned: boolean; version: number }
 
 async function loadRows<T>(table: 'categories' | 'tasks' | 'notes'): Promise<T[]> {
@@ -35,6 +35,7 @@ export async function loadData(): Promise<Data> {
   return {
     categories: categories.map(row => ({ id: row.id, name: row.name, parentId: row.parent_id ?? null, icon: row.icon ?? 'folder', color: row.color ?? '#B4D6D3', sortOrder: row.sort_order ?? 0, version: row.version ?? 1 })),
     tasks: tasks.map(row => ({ id: row.id, title: row.title, categoryId: row.category_id,
+      recurrence: row.repeat_frequency ? { frequency: row.repeat_frequency, plannedDay: row.repeat_planned_day, dueDay: row.repeat_due_day } : null,
       plannedDate: row.planned_date, dueDate: row.due_date, remindAt: row.remind_at, completedAt: row.completed_at, pinned: row.pinned, version: row.version })),
     notes: notes.map(row => ({ kind: row.kind ?? 'note', id: row.id, title: row.title, categoryId: row.category_id,
       body: row.body, archivedAt: row.archived_at, pinned: row.pinned, version: row.version })),
@@ -44,9 +45,12 @@ export async function loadData(): Promise<Data> {
 export async function saveRecord(kind: 'task' | 'note', item: Task | Note, ownerId: string, existing: boolean) {
   if (!supabase) return
   const common = { title: item.title.trim(), category_id: item.categoryId, pinned: item.pinned }
-  const payload = kind === 'task'
-    ? { ...common, planned_date: (item as Task).plannedDate, due_date: (item as Task).dueDate, completed_at: (item as Task).completedAt, remind_at: (item as Task).remindAt }
-    : { ...common, kind: (item as Note).kind, body: (item as Note).body, archived_at: (item as Note).archivedAt }
+  const payload = 'plannedDate' in item
+    ? { ...common, planned_date: item.plannedDate, due_date: item.dueDate,
+      repeat_frequency: item.recurrence?.frequency ?? null,
+      repeat_planned_day: item.recurrence?.plannedDay ?? null, repeat_due_day: item.recurrence?.dueDay ?? null,
+      completed_at: item.completedAt, remind_at: item.remindAt }
+    : { ...common, kind: item.kind, body: item.body, archived_at: item.archivedAt }
   const table = kind === 'task' ? 'tasks' : 'notes'
   const result = existing
     ? await supabase.from(table).update(payload).eq('id', item.id).eq('version', item.version).select('id').maybeSingle()

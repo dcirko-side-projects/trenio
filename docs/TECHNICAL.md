@@ -1,5 +1,11 @@
 # Trenio — tehnički prijedlog
 
+## Ponavljanje zadataka — 17. 12. 2026.
+
+Migracija `20261217170348_recurring_tasks.sql` dodaje `repeat_frequency`, `repeat_planned_day` i `repeat_due_day` u `tasks`. Postojeći zadaci dobivaju NULL. Izvorni brojevi dana čuvaju raspored kad veljača skrati mjesec. Datumi se pomiču za 1 ili 7 kalendarskih dana, odnosno 1 ili 12 mjeseci. Izračun je neovisan o trenutku dovršavanja. `src/recurrence.ts` računa iste datume za pregled i demo.
+
+Privatni okidač `tasks_repeat` radi s pravima pozivatelja unutar postojećeg zaključavanja i provjere verzije. Pri prijelazu u dovršeno stvara novi zapis i uklanja pravilo sa starog. Ne kopira ID, ručni podsjetnik ni vezu s izvorom. Neuspjeli INSERT poništava dovršavanje. Vraćanje i ponovno dovršavanje izvorne stavke ne stvaraju dodatni primjerak. Za nadogradnju prvo primijeniti migraciju, zatim objaviti frontend i osvježiti otvorene kartice prije izvoza.
+
 ## Push podsjetnici za zadatke — 20. 11. 2026.
 
 `tasks.remind_at` je opcionalni UTC termin, prikazan i upisan kao lokalno vrijeme Zagreba. Okidač otkazuje podsjetnik pri dovršavanju, uključujući dovršavanje povezanog checkboxa. Raspored dijeli postojeće spremanje i provjeru verzije zadatka. Privatne tablice čuvaju jednu aktivnu pretplatu vlasnika i stanje isporuke po zadatku. Registracija je ograničena na provjerene domene web push usluga. Vlasnik preko RPC-a može registrirati, provjeriti ili odjaviti pojedinu pretplatu. RPC-ovi za isporuku dostupni su samo ulozi `service_role`.
@@ -45,7 +51,7 @@ Početna SQL shema je u `supabase/migrations/202610250001_initial.sql`; ručno j
 | Entitet | Ključni podaci i odnosi |
 |---|---|
 | Kategorija | ID, vlasnik, naziv, redoslijed |
-| Zadatak | ID, vlasnik, opcionalna kategorija, naziv, planirani dan, rok, vrijeme dovršavanja, prikvačenost, verzija |
+| Zadatak | ID, vlasnik, opcionalna kategorija, naziv, planirani dan, rok, ponavljanje i izvorni dani, ručni podsjetnik, vrijeme dovršavanja, prikvačenost, verzija |
 | Sadržaj | ID, vlasnik, opcionalna kategorija, vrsta bilješka/plan/ideja, naslov, strukturirano tijelo, arhiviranje, prikvačenost, verzija |
 | Korak plana | Tiptap taskItem u JSON tijelu, redoslijed u dokumentu, checked i opcionalni taskId |
 | Veza izvora i zadatka | Kanonski taskId na jednom taskItem čvoru; atomski RPC i okidači za usklađivanje dovršenosti |
@@ -98,7 +104,7 @@ Nadogradnja planova od 28. 10. koristi novu migraciju `202610280001_plans.sql`: 
 
 Prije uvođenja hijerarhije kategorija izvoz je koristio format 4 (ideje su uvele format 3) i polje `kind`; parser prihvaća i formate 1/2/3 (format 1 bez vrste čita kao bilješke). Oporavak novim alatom zahtijeva sve migracije. Zadržavanje nove verzije formata sprječava da stari alat obnovi planove kao obične bilješke. Prije objave nove verzije mora se prvo primijeniti aditivna migracija; stariji otvoreni klijenti trebaju ponovno učitati aplikaciju prije rada s planovima ili izvoza.
 
-- `src/backup.ts` izvozi format 5, prihvaća formate 1–4 i validira tipove, UUID-ove, datume, verzije, jedinstvenost i veze kategorija te podržane čvorove editora i protokole linkova. Granica je 10 MB; probni izvoz ne prihvaća se kao prava kopija.
+- `src/backup.ts` izvozi format 6, prihvaća formate 1–5 i validira tipove, UUID-ove, datume, ponavljanje, verzije, jedinstvenost i veze kategorija te podržane čvorove editora i protokole linkova. Granica je 10 MB. Probni izvoz ne prihvaća se kao prava kopija.
 - Izvoz dohvaća svježe podatke kroz postojeći klijent. Ne stvara datoteku ako dohvat ili validacija ne uspiju. To nije transakcijski snapshot istodobnih izmjena na više uređaja.
 - `scripts/prepare-recovery.ts` generira SQL u `.local/`, bez ispisivanja privatnog sadržaja. Alat je provjeren na Nodeu 24 i koristi ugrađeno uklanjanje TypeScript tipova.
 - Zadano se oporavak izvodi nad privremenim klonovima tablica s provjerama i vezama, uz ROLLBACK. Taj put je uspješno izveden na stvarnom izvozu.

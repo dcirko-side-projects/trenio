@@ -2,8 +2,9 @@ import type { Data, Note } from './domain'
 import { safeLink } from './domain.ts'
 import { categoryColors, categoryIcons, validateCategory } from './categories.ts'
 import { checklistItems } from './content.ts'
+import { isFrequency, recurrenceError } from './recurrence.ts'
 
-export type Backup = Data & { formatVersion: 5; exportedAt: string; demo: boolean }
+export type Backup = Data & { formatVersion: 6; exportedAt: string; demo: boolean }
 
 function fail(): never { throw new Error('Datoteka nije valjana sigurnosna kopija Trenija.') }
 function record(value: unknown): Record<string, unknown> {
@@ -49,7 +50,7 @@ export function parseBackup(source: string, allowDemo = false): Backup {
   let parsed: unknown
   try { parsed = JSON.parse(source) } catch { fail() }
   const root = record(parsed)
-  if (![1, 2, 3, 4, 5].includes(Number(root.formatVersion)) || typeof root.formatVersion !== 'number' || typeof root.exportedAt !== 'string' || !Number.isFinite(Date.parse(root.exportedAt))) fail()
+  if (![1, 2, 3, 4, 5, 6].includes(Number(root.formatVersion)) || typeof root.formatVersion !== 'number' || typeof root.exportedAt !== 'string' || !Number.isFinite(Date.parse(root.exportedAt))) fail()
   const demo = flag(root.demo)
   if (demo && !allowDemo) throw new Error('Probni podaci nisu sigurnosna kopija stvarne aplikacije.')
   const id = (value: unknown) => {
@@ -58,10 +59,11 @@ export function parseBackup(source: string, allowDemo = false): Backup {
     return result
   }
   const collection = (value: unknown) => { if (!Array.isArray(value)) fail(); return value.map(record) }
+  const hierarchy = root.formatVersion >= 5
   const categories = collection(root.categories).map((row, index) => {
-    if (root.formatVersion !== 5 && (row.parentId || row.icon && row.icon !== 'folder' || row.color && row.color !== categoryColors[0])) fail()
-    if (root.formatVersion === 5 && (!Number.isInteger(row.sortOrder) || Number(row.sortOrder) < 0 || !Number.isInteger(row.version) || Number(row.version) < 1 || !categoryIcons.includes(String(row.icon)) || !categoryColors.includes(String(row.color)))) fail()
-    return { id: id(row.id), name: text(row.name, 80), parentId: root.formatVersion === 5 && row.parentId !== null ? id(row.parentId) : null, icon: root.formatVersion === 5 ? String(row.icon) : 'folder', color: root.formatVersion === 5 ? String(row.color) : categoryColors[0], sortOrder: root.formatVersion === 5 ? Number(row.sortOrder) : index, version: root.formatVersion === 5 ? Number(row.version) : 1 }
+    if (!hierarchy && (row.parentId || row.icon && row.icon !== 'folder' || row.color && row.color !== categoryColors[0])) fail()
+    if (hierarchy && (!Number.isInteger(row.sortOrder) || Number(row.sortOrder) < 0 || !Number.isInteger(row.version) || Number(row.version) < 1 || !categoryIcons.includes(String(row.icon)) || !categoryColors.includes(String(row.color)))) fail()
+    return { id: id(row.id), name: text(row.name, 80), parentId: hierarchy && row.parentId !== null ? id(row.parentId) : null, icon: hierarchy ? String(row.icon) : 'folder', color: hierarchy ? String(row.color) : categoryColors[0], sortOrder: hierarchy ? Number(row.sortOrder) : index, version: hierarchy ? Number(row.version) : 1 }
   })
   for (const category of categories) validateCategory(category, categories)
   const categoryIds = new Set(categories.map(category => category.id))
@@ -75,7 +77,17 @@ export function parseBackup(source: string, allowDemo = false): Backup {
     if (!Number.isInteger(row.version) || Number(row.version) < 1) fail()
     return { id: id(row.id), title: text(row.title, 300), categoryId: category(row.categoryId), pinned: flag(row.pinned), version: Number(row.version) }
   }
-  const tasks = collection(root.tasks).map(row => ({ ...base(row), plannedDate: date(row.plannedDate), dueDate: date(row.dueDate), completedAt: date(row.completedAt, true) }))
+  const tasks = collection(root.tasks).map(row => {
+    const task = { ...base(row), plannedDate: date(row.plannedDate), dueDate: date(row.dueDate), completedAt: date(row.completedAt, true) }
+    if (row.recurrence == null) return task
+    if (root.formatVersion !== 6 || task.completedAt) fail()
+    const { frequency, plannedDay, dueDay } = record(row.recurrence)
+    if (!isFrequency(frequency)) fail()
+    if (plannedDay !== null && typeof plannedDay !== 'number' || dueDay !== null && typeof dueDay !== 'number') fail()
+    const recurring = { ...task, recurrence: { frequency, plannedDay, dueDay } }
+    if (recurrenceError(recurring)) fail()
+    return recurring
+  })
   const notes = collection(root.notes).map(row => {
     const kind: Note['kind'] = root.formatVersion === 1 && row.kind === undefined ? 'note' : row.kind === 'note' || row.kind === 'plan' || (Number(root.formatVersion) >= 3 && row.kind === 'idea') ? row.kind : fail()
     const body = record(row.body)
@@ -95,11 +107,11 @@ export function parseBackup(source: string, allowDemo = false): Backup {
     if (!task || typeof node.attrs?.checked !== 'boolean' || node.attrs.checked !== Boolean(task.completedAt)) throw new Error('Kopija sadrži nevaljanu ili neusklađenu vezu zadatka. Osvježi podatke i ponovi izvoz.')
     linkedTasks.add(target)
   }
-  return { formatVersion: 5, exportedAt: root.exportedAt, demo, categories, tasks, notes }
+  return { formatVersion: 6, exportedAt: root.exportedAt, demo, categories, tasks, notes }
 }
 
 export function createBackup(data: Data, demo: boolean, now = new Date()): Backup {
-  return parseBackup(JSON.stringify({ formatVersion: 5, exportedAt: now.toISOString(), demo, ...data, categories: data.categories.map((row, index) => ({ parentId: null, icon: 'folder', color: categoryColors[0], sortOrder: index, version: 1, ...row })) }), true)
+  return parseBackup(JSON.stringify({ formatVersion: 6, exportedAt: now.toISOString(), demo, ...data, categories: data.categories.map((row, index) => ({ parentId: null, icon: 'folder', color: categoryColors[0], sortOrder: index, version: 1, ...row })) }), true)
 }
 
 export function recoverySql(backup: Backup, rehearse = true): string {
@@ -133,9 +145,10 @@ select (row->>'id')::uuid, owner.user_id, row->>'name', (row->>'parentId')::uuid
 from pg_temp.trenio_recovery_source source cross join private.app_owner owner,
 jsonb_array_elements(source.payload->'categories') row
 order by row->>'parentId' nulls first, (row->>'sortOrder')::integer, row->>'id';
-insert into ${target}.tasks(id, owner_id, category_id, title, planned_date, due_date, completed_at, pinned, version)
+insert into ${target}.tasks(id, owner_id, category_id, title, planned_date, due_date, repeat_frequency, repeat_planned_day, repeat_due_day, completed_at, pinned, version)
 select (row->>'id')::uuid, owner.user_id, (row->>'categoryId')::uuid, row->>'title',
-(row->>'plannedDate')::date, (row->>'dueDate')::date, (row->>'completedAt')::timestamptz, (row->>'pinned')::boolean, (row->>'version')::integer
+(row->>'plannedDate')::date, (row->>'dueDate')::date, row->'recurrence'->>'frequency', (row->'recurrence'->>'plannedDay')::smallint, (row->'recurrence'->>'dueDay')::smallint,
+(row->>'completedAt')::timestamptz, (row->>'pinned')::boolean, (row->>'version')::integer
 from pg_temp.trenio_recovery_source source cross join private.app_owner owner,
 jsonb_array_elements(source.payload->'tasks') row;
 insert into ${target}.notes(id, owner_id, category_id, kind, title, body, archived_at, pinned, version)
@@ -175,6 +188,9 @@ do $$ begin
       or restored.category_id is distinct from (row->>'categoryId')::uuid
       or restored.planned_date is distinct from (row->>'plannedDate')::date
       or restored.due_date is distinct from (row->>'dueDate')::date
+      or restored.repeat_frequency is distinct from row->'recurrence'->>'frequency'
+      or restored.repeat_planned_day is distinct from (row->'recurrence'->>'plannedDay')::smallint
+      or restored.repeat_due_day is distinct from (row->'recurrence'->>'dueDay')::smallint
       or restored.completed_at is distinct from (row->>'completedAt')::timestamptz
       or restored.pinned is distinct from (row->>'pinned')::boolean
       or restored.version is distinct from (row->>'version')::integer

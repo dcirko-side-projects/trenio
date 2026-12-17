@@ -1,9 +1,9 @@
 import { lazy, Suspense, useCallback, useEffect, useEffectEvent, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
-import { Archive, ArrowLeft, ArrowUpRight, Bell, CalendarDays, Check, Download, FileText, Folder, LayoutList, Lightbulb, ListTodo, LogOut, MoreHorizontal, Pin, Plus, RefreshCw, Search, Trash2, X } from 'lucide-react'
+import { Archive, ArrowLeft, ArrowUpRight, Bell, CalendarDays, Check, Download, FileText, Folder, LayoutList, Lightbulb, ListTodo, LogOut, MoreHorizontal, Pin, Plus, RefreshCw, Repeat2, Search, Trash2, X } from 'lucide-react'
 import type { Session } from '@supabase/supabase-js'
 import { VersionConflict, configurationIncomplete, createLinkedTask, deleteRecord, loadData, removeCategory, saveCategory, saveRecord, supabase } from './data'
-import { compareTaskDueDates, compareTodayTasks, createDemo, formatDay, isTodayTask, planProgress, taskGroup, todayInZagreb } from './domain'
+import { addCalendarDays, compareTaskDueDates, compareTodayTasks, createDemo, formatDay, isTodayTask, planProgress, taskGroup, todayInZagreb, upcomingDate } from './domain'
 import type { Category, Data, Note, Task, View } from './domain'
 import { useAppHistory } from './useAppHistory'
 import { CategoryTree } from './CategoryTree'
@@ -13,6 +13,7 @@ import { createBackup } from './backup'
 import { changeNode, checklistItems, contentText, matchesSearch, syncDemo, unlinkTask } from './content'
 import { PushDevice, taskPushPublicKey } from './PushDevice'
 import { reminderInput, reminderInstant, validTaskId } from './reminders'
+import { dayOfMonth, frequencies, isFrequency, nextDates, recurrenceError } from './recurrence'
 
 const NoteEditor = lazy(() => import('./NoteEditor').then(module => ({ default: module.NoteEditor })))
 
@@ -26,7 +27,8 @@ export function App() {
   const [view, setView] = useState<View>('overview')
   const [query, setQuery] = useState('')
   const [includeArchived, setIncludeArchived] = useState(false)
-  const [tab, setTab] = useState<'today' | 'pinned'>('today')
+  const [tab, setTab] = useState<'today' | 'pinned' | 'upcoming'>('today')
+  const [horizon, setHorizon] = useState<7 | 30>(7)
   const [categoryId, setCategoryId] = useState<string | null | undefined>()
   const [draft, setDraft] = useState<Draft | null>(null)
   const [taskFromPush, setTaskFromPush] = useState(() => new URLSearchParams(window.location.hash.slice(1)).get('task'))
@@ -42,6 +44,9 @@ export function App() {
   const [notice, setNotice] = useState('')
   const [savedDestination, setSavedDestination] = useState<{ categoryId: string | null; name: string } | null>(null)
   const [today, setToday] = useState(todayInZagreb())
+  const upcoming = view === 'overview' && tab === 'upcoming'
+  const tomorrow = addCalendarDays(today, 1)
+  const until = addCalendarDays(today, horizon)
   const [expandedIds, setExpandedIds] = useState<string[]>([])
   const [categoryForm, setCategoryForm] = useState(false)
   const [online, setOnline] = useState(navigator.onLine)
@@ -70,11 +75,11 @@ export function App() {
   const unsaved = dirty || categoryDirty
 
   const back = useAppHistory(
-    { view, tab, categoryId, query, includeArchived, expandedIds, draft, dirty, categoryForm,
+    { view, tab, horizon, categoryId, query, includeArchived, expandedIds, draft, dirty, categoryForm,
       newCategory, categoryParent, categoryIcon, categoryColor, categoryPosition, iconQuery, editingCategory, editingCategoryVersion, categoryBaseline },
     JSON.stringify([view, tab, categoryId === undefined ? 'all' : categoryId, draft?.item.id, categoryForm]),
     previous => {
-      setView(previous.view); setTab(previous.tab); setCategoryId(previous.categoryId)
+      setView(previous.view); setTab(previous.tab); setHorizon(previous.horizon); setCategoryId(previous.categoryId)
       setQuery(previous.query); setIncludeArchived(previous.includeArchived); setExpandedIds(previous.expandedIds)
       const saved = previous.draft
       const item = saved && (saved.kind === 'task' ? data.tasks : data.notes).find(item => item.id === saved.item.id)
@@ -199,7 +204,7 @@ export function App() {
   }
   function newTask() {
     openDraft({ kind: 'task', item: { id: crypto.randomUUID(), title: '', categoryId: categoryId ?? null,
-      plannedDate: view === 'overview' && tab === 'today' ? today : null, dueDate: null, completedAt: null, pinned: false, version: 0 } })
+      plannedDate: upcoming ? tomorrow : view === 'overview' && tab === 'today' ? today : null, dueDate: null, completedAt: null, pinned: false, version: 0 } })
   }
   function newNote(kind: Note['kind'] = 'note') {
     openDraft({ kind: 'note', item: { kind, id: crypto.randomUUID(), title: '', categoryId: categoryId ?? null,
@@ -227,6 +232,10 @@ export function App() {
     catch { setNotice('Promjena je spremljena, ali prikaz nije osvježen. Osvježi podatke prije sljedeće izmjene.') }
   }
   async function persist(kind: 'task' | 'note', item: Task | Note) {
+    if ('plannedDate' in item) {
+      const problem = recurrenceError(item)
+      if (problem) throw new Error(problem)
+    }
     const existing = item.version > 0
     await saveRecord(kind, item, session?.user.id ?? '', existing)
     if (demo) {
@@ -234,6 +243,12 @@ export function App() {
     } else {
       await reloadAfterChange()
     }
+  }
+  async function toggleTask(task: Task) {
+    const now = new Date()
+    const saved = await run(() => persist('task', { ...task, completedAt: task.completedAt ? null : now.toISOString() }))
+    const next = nextDates(task)
+    if (saved && next) setNotice(current => current || `Dovršeno. Sljedeći zadatak je za ${rangeLabel(next)}`)
   }
   async function submitDraft(event: FormEvent) {
     event.preventDefault()
@@ -251,7 +266,10 @@ export function App() {
     })
     if (saved) {
       finishDraft()
-      const destination = draft.kind === 'note' && !draft.item.archivedAt && view === 'overview' && (tab === 'today' || !draft.item.pinned)
+      const hidden = draft.kind === 'note'
+        ? !draft.item.archivedAt && (tab !== 'pinned' || !draft.item.pinned)
+        : !draft.item.completedAt && !visibleInOverview(draft.item)
+      const destination = view === 'overview' && hidden
         ? { categoryId: draft.item.categoryId, name: categoryName(draft.item.categoryId) } : null
       setSavedDestination(destination)
       const confirmation = destination ? `Spremljeno u kategoriju „${destination.name}”.` : 'Spremljeno.'
@@ -341,12 +359,16 @@ export function App() {
   }
 
   const categoryName = (id: string | null) => categoryPath(data.categories, id)
+  function visibleInOverview(task: Task) {
+    if (tab === 'upcoming') return Boolean(upcomingDate(task, today, until))
+    return tab === 'today' ? isTodayTask(task, today) : task.pinned
+  }
   const tasks = data.tasks.filter(task => {
     if (view === 'search') return (includeArchived || !task.completedAt) && matchesSearch(query, task.title, categoryName(task.categoryId))
     if (view === 'archive') return Boolean(task.completedAt)
     if (task.completedAt) return false
     if (view === 'categories') return categoryId !== undefined && task.categoryId === categoryId
-    return tab === 'today' ? isTodayTask(task, today) : task.pinned
+    return visibleInOverview(task)
   })
   const notes = data.notes.filter(note => {
     if (view === 'search') return (includeArchived || !note.archivedAt) && matchesSearch(query, note.title, contentText(note.body), categoryName(note.categoryId))
@@ -356,6 +378,7 @@ export function App() {
     return tab === 'pinned' && note.pinned
   })
   if (view === 'overview' && tab === 'today') tasks.sort(compareTodayTasks)
+  else if (upcoming) tasks.sort((a, b) => upcomingDate(a, today, until)!.localeCompare(upcomingDate(b, today, until)!) || compareTodayTasks(a, b))
   else if (view === 'search') {
     const exact = (title: string) => Number(title.trim().localeCompare(query.trim(), 'hr', { sensitivity: 'base' }) === 0)
     const byTitle = (a: { title: string }, b: { title: string }) => exact(b.title) - exact(a.title) || a.title.localeCompare(b.title, 'hr')
@@ -366,7 +389,7 @@ export function App() {
   } else if (view !== 'archive') tasks.sort(compareTaskDueDates)
   const sourceNote = draft?.kind === 'task' ? data.notes.find(note => checklistItems(note.body).some(step => step.node.attrs?.taskId === draft.item.id)) : undefined
   const hasCategory = view === 'categories' && categoryId !== undefined
-  const title = view === 'search' ? 'Pretraga' : view === 'overview' ? 'Tvoj prostor za danas.' : view === 'archive' ? 'Arhiva' : hasCategory ? categoryName(categoryId!) : 'Kategorije'
+  const title = view === 'search' ? 'Pretraga' : view === 'overview' ? upcoming ? 'Nadolazeće obveze' : 'Tvoj prostor za danas.' : view === 'archive' ? 'Arhiva' : hasCategory ? categoryName(categoryId!) : 'Kategorije'
 
   if (!authReady) return <main className="login-page"><p role="status">Otvaranje Trenija…</p></main>
   if (supabase && !session) return <Login />
@@ -390,7 +413,7 @@ export function App() {
       {!online && !demo && !draft && !categoryForm && <OfflineNotice />}
       <main id="main" className="main-content">
         <div className="page-heading">
-          <div><p className="eyebrow">{view === 'overview' ? new Intl.DateTimeFormat('hr', { dateStyle: 'full', timeZone: 'Europe/Zagreb' }).format(new Date()) : 'TVOJ PROSTOR'}</p><h1 ref={pageTitle} tabIndex={-1}>{title}</h1><p className="subtitle">{view === 'overview' ? 'Ono što je važno, na jednom mjestu.' : view === 'archive' ? 'Dovršeno i sačuvano. Vrati kad zatreba.' : 'Organiziraj na svoj način.'}</p></div>
+          <div><p className="eyebrow">{view === 'overview' ? new Intl.DateTimeFormat('hr', { dateStyle: 'full', timeZone: 'Europe/Zagreb' }).format(new Date()) : 'TVOJ PROSTOR'}</p><h1 ref={pageTitle} tabIndex={-1}>{title}</h1><p className="subtitle">{upcoming ? 'Planirani zadaci i rokovi od sutra.' : view === 'overview' ? 'Ono što je važno, na jednom mjestu.' : view === 'archive' ? 'Dovršeno i sačuvano. Vrati kad zatreba.' : 'Organiziraj na svoj način.'}</p></div>
           <button className="icon-button" aria-label="Otvori pretragu" onClick={() => navigate('search')}><Search size={21} /></button>
           <details className="page-menu" onClick={event => { if (event.target instanceof Element && event.target.closest('button')) event.currentTarget.open = false }}>
             <summary ref={pageMenuTrigger} aria-label="Više mogućnosti"><MoreHorizontal size={22} /></summary>
@@ -410,15 +433,35 @@ export function App() {
         {notice && <div className="notice"><p role="status">{notice}</p>{savedDestination && <button ref={savedDestinationAction} className="text-button" onClick={() => { const destination = savedDestination; navigate('categories'); setCategoryId(destination.categoryId) }}><Folder size={17} />Otvori kategoriju: {savedDestination.name}<ArrowUpRight size={16} /></button>}</div>}
         {loading && <p className="quiet" role="status">Učitavanje podataka…</p>}
         {view === 'search' && <section className="search-controls" aria-label="Pretraga sadržaja"><label htmlFor="search-query">Pretraži sadržaj</label><input id="search-query" type="search" maxLength={300} placeholder="Naziv, tekst ili kategorija" value={query} onChange={event => setQuery(event.target.value)} /><label className="check-field"><input type="checkbox" checked={includeArchived} onChange={event => setIncludeArchived(event.target.checked)} />Uključi arhivu</label><p className="quiet" role="status">{tasks.length + notes.length} rezultata sadržaja · {includeArchived ? 'uključena arhiva' : 'bez arhive'}</p>{data.categories.filter(category => query.trim() && matchesSearch(query, category.name)).map(category => <button key={category.id} className="text-button" onClick={() => { setView('categories'); setCategoryId(category.id) }}><CategoryIcon category={category} size={17} />Otvori kategoriju: {categoryPath(data.categories, category.id)}</button>)}</section>}
-        {view === 'overview' && <div className="tabs" aria-label="Pregled"><button aria-pressed={tab === 'today'} onClick={() => setTab('today')}>Danas</button><button aria-pressed={tab === 'pinned'} onClick={() => setTab('pinned')}>Trenutno</button></div>}
+        {view === 'overview' && <div className="tabs" role="group" aria-label="Pregled">
+          <button aria-pressed={tab === 'today'} onClick={() => setTab('today')}>Danas</button>
+          <button aria-pressed={tab === 'pinned'} onClick={() => setTab('pinned')}>Trenutno</button>
+          <button aria-pressed={upcoming} onClick={() => setTab('upcoming')}>Nadolazeće</button>
+        </div>}
+        {upcoming && <div className="upcoming-range">
+          <span aria-live="polite"><CalendarDays size={16} aria-hidden="true" />{formatDay(tomorrow)} – {formatDay(until)}</span>
+          <div role="group" aria-label="Razdoblje">
+            {([7, 30] as const).map(days => <button key={days} aria-pressed={horizon === days} onClick={() => setHorizon(days)}>{days} dana</button>)}
+          </div>
+        </div>}
         {hasCategory && <><button className="back-button" onClick={() => { setCategoryId(undefined); setExpandedIds([]) }}><ArrowLeft size={17} />Sve kategorije</button>{categoryId && <div className="category-tools"><button className="text-button" disabled={busy} onClick={() => { openCategoryForm(data.categories.find(row => row.id === categoryId)) }}>Uredi kategoriju</button><button className="text-button" disabled={busy} onClick={() => void deleteCategory()}>Izbriši kategoriju</button></div>}</>}
         {hasCategory && categoryId && !data.categories.find(row => row.id === categoryId)?.parentId && <section className="subcategory-nav" aria-label="Podkategorije">{siblings(data.categories, categoryId).map(category => <button className="text-button" key={category.id} onClick={() => setCategoryId(category.id)}><CategoryIcon category={category} />{category.name}</button>)}<button className="text-button" disabled={busy} onClick={() => openCategoryForm(undefined, categoryId)}><Plus size={17} />Nova podkategorija</button></section>}
         {view === 'categories' && !hasCategory ? <CategoryTree data={data} expandedIds={expandedIds} onExpandedChange={setExpandedIds} onOpen={setCategoryId} onAdd={() => openCategoryForm()} /> : <>
           <section aria-label="Zadaci" className="content-section task-list">
             {tasks.length > 0 && <SectionHeading kind="task" label={view === 'archive' ? 'Dovršeni zadaci' : 'Zadaci'} count={tasks.length} />}
             {tasks.map(task => <div className="task-row" key={task.id}>
-              <button disabled={busy} className={task.completedAt ? 'task-check checked' : 'task-check'} aria-label={`${task.completedAt ? 'Vrati zadatak' : 'Dovrši zadatak'}: ${task.title}`} onClick={() => void run(() => persist('task', { ...task, completedAt: task.completedAt ? null : new Date().toISOString() }))}>{task.completedAt && <Check size={15} />}</button>
-              <button className="task-content" onClick={() => openDraft({ kind: 'task', item: task })}><span>{task.title}</span><small><span><CategoryIcon category={data.categories.find(row => row.id === task.categoryId)} size={12} />{categoryName(task.categoryId)}</span>{view === 'search' && task.completedAt && <span>Arhivirano</span>}{task.dueDate && <span className={task.dueDate < today && !task.completedAt ? 'overdue' : ''}><CalendarDays size={12} />Rok {formatDay(task.dueDate)}</span>}{view === 'overview' && tab === 'today' && !task.dueDate && <span>{taskGroup(task, today)}</span>}</small></button>
+              <button disabled={busy} className={task.completedAt ? 'task-check checked' : 'task-check'} aria-label={`${task.completedAt ? 'Vrati zadatak' : 'Dovrši zadatak'}: ${task.title}`} onClick={() => void toggleTask(task)}>{task.completedAt && <Check size={15} />}</button>
+              <button className="task-content" onClick={() => openDraft({ kind: 'task', item: task })}>
+                <span>{task.title}</span>
+                <small>
+                  <span><CategoryIcon category={data.categories.find(row => row.id === task.categoryId)} size={12} />{categoryName(task.categoryId)}</span>
+                  {view === 'search' && task.completedAt && <span>Arhivirano</span>}
+                  {task.recurrence && <span><Repeat2 size={12} aria-hidden="true" />{frequencies[task.recurrence.frequency]}</span>}
+                  {task.plannedDate && (upcoming ? task.plannedDate > today && task.plannedDate !== task.dueDate : !task.dueDate && (task.completedAt || task.recurrence)) && <span><CalendarDays size={12} />Planirano {formatDay(task.plannedDate)}</span>}
+                  {task.dueDate && <span className={task.dueDate < today && !task.completedAt ? 'overdue' : ''}><CalendarDays size={12} />Rok {formatDay(task.dueDate)}</span>}
+                  {view === 'overview' && tab === 'today' && !task.dueDate && <span>{taskGroup(task, today)}</span>}
+                </small>
+              </button>
               <button disabled={busy} className={task.pinned ? 'icon-button pin-button pinned' : 'icon-button pin-button'} aria-label={`${task.pinned ? 'Ukloni iz Trenutno' : 'Prikvači u Trenutno'}: ${task.title}`} aria-pressed={task.pinned} onClick={() => void run(() => persist('task', { ...task, pinned: !task.pinned }))}><Pin size={16} /></button>
             </div>)}
           </section>
@@ -427,7 +470,7 @@ export function App() {
             const label = kind === 'plan' ? 'Planovi' : kind === 'idea' ? 'Ideje' : 'Bilješke'
             return items.length > 0 && <section className={`content-section notes-list content-${kind}`} aria-label={label} key={kind}><SectionHeading kind={kind} label={label} count={items.length} />{items.map(note => <button className="note-row" key={note.id} onClick={() => openDraft({ kind: 'note', item: note })}>{kind === 'plan' ? <ListTodo size={21} /> : kind === 'idea' ? <Lightbulb size={21} /> : <FileText size={21} />}<span>{note.title}<small><CategoryIcon category={data.categories.find(row => row.id === note.categoryId)} size={12} /> {categoryName(note.categoryId)}{view === 'search' && note.archivedAt ? ' · Arhivirano' : ''}</small>{kind === 'plan' && <PlanProgress body={note.body} />}</span><ArrowUpRight size={17} /></button>)}</section>
           })}
-          {!tasks.length && !notes.length && !loading && <div className="empty-state"><Check size={28} /><h2>{view === 'search' ? 'Nema rezultata.' : view === 'archive' ? 'Ovdje čuvamo dovršeno.' : tab === 'pinned' && view === 'overview' ? 'Važno ti je? Prikvači.' : 'Prostor za ono što slijedi.'}</h2><p>{view === 'search' ? 'Pokušaj s drugim pojmom ili uključi arhivu.' : view === 'archive' ? 'Dovršeni zadaci i arhivirani sadržaj pojavit će se ovdje.' : tab === 'pinned' && view === 'overview' ? 'Prikvači sadržaj pri uređivanju. Ostale ideje, planove i bilješke pronađi u Kategorijama ili pretragom.' : view === 'categories' ? 'Dodaj zadatak, ideju, plan ili bilješku u ovu kategoriju.' : 'Dodaj zadatak za danas. Ideje, planove i bilješke pronađi u Kategorijama ili pretragom.'}</p></div>}
+          {!tasks.length && !notes.length && !loading && <div className="empty-state"><Check size={28} /><h2>{view === 'search' ? 'Nema rezultata.' : view === 'archive' ? 'Ovdje čuvamo dovršeno.' : upcoming ? `Nema zadataka u sljedećih ${horizon} dana.` : tab === 'pinned' && view === 'overview' ? 'Važno ti je? Prikvači.' : 'Prostor za ono što slijedi.'}</h2><p>{view === 'search' ? 'Pokušaj s drugim pojmom ili uključi arhivu.' : view === 'archive' ? 'Dovršeni zadaci i arhivirani sadržaj pojavit će se ovdje.' : upcoming ? 'Ovdje se prikazuju zadaci s planiranim datumom ili rokom od sutra.' : tab === 'pinned' && view === 'overview' ? 'Prikvači sadržaj pri uređivanju. Ostale ideje, planove i bilješke pronađi u Kategorijama ili pretragom.' : view === 'categories' ? 'Dodaj zadatak, ideju, plan ili bilješku u ovu kategoriju.' : 'Dodaj zadatak za danas. Ideje, planove i bilješke pronađi u Kategorijama ili pretragom.'}</p></div>}
           {view !== 'archive' && view !== 'search' && <div className="add-actions" role="group" aria-label="Dodaj sadržaj"><p className="add-label">Dodaj u svoj prostor</p><button className="inline-add add-primary" onClick={newTask}><Plus size={18} />Dodaj zadatak</button><button className="inline-add" onClick={() => newNote()}><FileText size={17} />Nova bilješka</button><button className="inline-add" onClick={() => newNote('plan')}><ListTodo size={17} />Novi plan</button><button className="inline-add" onClick={() => newNote('idea')}><Lightbulb size={17} />Nova ideja</button></div>}
         </>}
       </main>
@@ -463,7 +506,7 @@ export function App() {
           {comparison && comparison !== 'deleted' && <div><strong>{comparison.title}</strong>
             <p>{categoryName(comparison.categoryId)} · {comparison.pinned ? 'Prikvačeno' : 'Nije prikvačeno'}</p>
             {'body' in comparison ? <><p>{comparison.kind === 'plan' ? 'Plan' : comparison.kind === 'idea' ? 'Ideja' : 'Bilješka'} · {comparison.archivedAt ? 'Arhivirano' : 'Aktivno'}</p><p>{contentText(comparison.body)}</p></> :
-              <p>Planirano: {comparison.plannedDate ?? '—'} · Rok: {comparison.dueDate ?? '—'} · {comparison.completedAt ? 'Dovršeno' : 'Aktivno'}</p>}
+              <p>Planirano: {comparison.plannedDate ?? '—'} · Rok: {comparison.dueDate ?? '—'} · {comparison.completedAt ? 'Dovršeno' : 'Aktivno'}{comparison.recurrence && ` · ${frequencies[comparison.recurrence.frequency]}`}</p>}
           </div>}
           <button type="button" className="text-button" disabled={busy || !draft.item.title.trim()} onClick={() => void (async () => {
             const copy = structuredClone(draft.item)
@@ -481,7 +524,7 @@ export function App() {
           <label className="field-label" htmlFor="item-title">{draft.kind === 'task' ? 'Naziv zadatka' : draft.item.kind === 'plan' ? 'Naziv plana' : draft.item.kind === 'idea' ? 'Naziv ideje' : 'Naslov bilješke'}</label>
           <input id="item-title" className="title-input" required maxLength={300} placeholder={draft.kind === 'task' ? 'Što želiš napraviti?' : draft.item.kind === 'plan' ? 'Što želiš ostvariti?' : draft.item.kind === 'idea' ? 'Koja ti je ideja?' : 'Naslov bilješke'} value={draft.item.title} onChange={event => patchDraft({ title: event.target.value })} />
           <label className="field-label" htmlFor="item-category">Kategorija</label><select id="item-category" value={draft.item.categoryId ?? ''} onChange={event => patchDraft({ categoryId: event.target.value || null })}><option value="">Bez kategorije</option>{orderedCategories(data.categories).map(category => <option key={category.id} value={category.id}>{categoryPath(data.categories, category.id)}</option>)}</select>
-          {draft.kind === 'task' ? <div className="date-fields"><label>Planirano za<input type="date" value={draft.item.plannedDate ?? ''} onChange={event => patchDraft({ plannedDate: event.target.value || null })} /></label><label>Krajnji rok<input type="date" value={draft.item.dueDate ?? ''} onChange={event => patchDraft({ dueDate: event.target.value || null })} /></label></div> : <>{draft.item.kind === 'plan' && <><p className="quiet">Opiši plan. Ako želiš pratiti napredak, pretvori retke u korake pomoću ikone checkliste.</p><PlanProgress body={draft.item.body} /></>}<Suspense fallback={<p role="status">Otvaranje editora…</p>}><NoteEditor key={`${draft.item.id}:${draft.item.version}`} body={draft.item.body} disabled={busy} kind={draft.item.kind} onChange={body => patchDraft({ body })} /></Suspense>{checklistItems(draft.item.body).length > 0 && <section className="step-links" aria-label="Zadaci iz checkboxa"><p className="quiet">Checkbox može postati povezani zadatak. Promjena stanja checkboxa primjenjuje se spremanjem. Naslov zadatka uređuje se zasebno.</p>{draft.item.version === 0 && <p className="quiet">Prvo spremi sadržaj da možeš povezati zadatke.</p>}{checklistItems(draft.item.body).map(({ node, path }, index) => <div className="step-link" key={path.join('.')}><span>{contentText(node) || `Checkbox ${index + 1}`}</span>{node.attrs?.taskId ? <button type="button" className="text-button" disabled={busy} onClick={() => openLinkedTask(String(node.attrs?.taskId))}>Otvori povezani zadatak</button> : <button type="button" className="text-button" disabled={busy || draft.item.version === 0 || !contentText(node).trim() || !draft.item.title.trim()} onClick={() => void linkStep(path)}>Stvori povezani zadatak</button>}</div>)}</section>}</>}
+          {draft.kind === 'task' ? <TaskDates task={draft.item} linked={Boolean(sourceNote)} onChange={patchDraft} /> : <>{draft.item.kind === 'plan' && <><p className="quiet">Opiši plan. Ako želiš pratiti napredak, pretvori retke u korake pomoću ikone checkliste.</p><PlanProgress body={draft.item.body} /></>}<Suspense fallback={<p role="status">Otvaranje editora…</p>}><NoteEditor key={`${draft.item.id}:${draft.item.version}`} body={draft.item.body} disabled={busy} kind={draft.item.kind} onChange={body => patchDraft({ body })} /></Suspense>{checklistItems(draft.item.body).length > 0 && <section className="step-links" aria-label="Zadaci iz checkboxa"><p className="quiet">Checkbox može postati povezani zadatak. Promjena stanja checkboxa primjenjuje se spremanjem. Naslov zadatka uređuje se zasebno.</p>{draft.item.version === 0 && <p className="quiet">Prvo spremi sadržaj da možeš povezati zadatke.</p>}{checklistItems(draft.item.body).map(({ node, path }, index) => <div className="step-link" key={path.join('.')}><span>{contentText(node) || `Checkbox ${index + 1}`}</span>{node.attrs?.taskId ? <button type="button" className="text-button" disabled={busy} onClick={() => openLinkedTask(String(node.attrs?.taskId))}>Otvori povezani zadatak</button> : <button type="button" className="text-button" disabled={busy || draft.item.version === 0 || !contentText(node).trim() || !draft.item.title.trim()} onClick={() => void linkStep(path)}>Stvori povezani zadatak</button>}</div>)}</section>}</>}
           {draft.kind === 'task' && !draft.item.completedAt && !demo && taskPushPublicKey && <details className="task-reminder" open={Boolean(draft.item.remindAt)}>
             <summary>Dodatni podsjetnik</summary>
             <label className="field-label" htmlFor="remind-at">Datum i vrijeme podsjetnika</label>
@@ -496,7 +539,7 @@ export function App() {
                 setDraft(current => current?.kind === 'task' ? { ...current, reminderInput: '' } : current)
               }}>Ukloni podsjetnik</button>}
             </div>
-            <p className="quiet" id="reminder-timezone">Datum i vrijeme u zoni Europe/Zagreb.</p>
+            <p className="quiet" id="reminder-timezone">Datum i vrijeme u zoni Europe/Zagreb.{draft.item.recurrence && ' Dodatni podsjetnik vrijedi samo za ovaj zadatak.'}</p>
           </details>}
           {draft.kind === 'task' && sourceNote && <button type="button" className="text-button" onClick={() => { if (dirty) setError('Prvo spremi promjene zadatka, zatim otvori izvor.'); else openDraft({ kind: 'note', item: sourceNote }) }}>Otvori izvor: {sourceNote.title}</button>}
           <label className="check-field"><input type="checkbox" checked={draft.item.pinned} onChange={event => patchDraft({ pinned: event.target.checked })} />Prikvači u Trenutno</label>
@@ -528,6 +571,43 @@ export function App() {
       }}><h2 id="category-heading" tabIndex={-1} autoFocus>{editingCategory ? 'Uredi kategoriju' : 'Nova kategorija'}</h2>{!online && !demo && <OfflineNotice />}{error && <p className="error" role="alert">{error}</p>}<label>Naziv<input required maxLength={80} value={newCategory} disabled={busy} onChange={event => setNewCategory(event.target.value)} /></label><fieldset className="category-settings" disabled={busy}><label>Nadređena kategorija<select aria-label="Nadređena kategorija" value={categoryParent ?? ''} disabled={Boolean(editingCategory && data.categories.some(row => row.parentId === editingCategory))} onChange={event => { setCategoryParent(event.target.value || null); setCategoryPosition(siblings(data.categories, event.target.value || null).filter(row => row.id !== editingCategory).length) }}><option value="">Bez nadređene kategorije</option>{siblings(data.categories).filter(row => row.id !== editingCategory).map(row => <option key={row.id} value={row.id}>{row.name}</option>)}</select></label>{editingCategory && data.categories.some(row => row.parentId === editingCategory) && <p className="quiet">Kategorija s podkategorijama ostaje na prvoj razini.</p>}<label>Redoslijed<select value={categoryPosition} onChange={event => setCategoryPosition(Number(event.target.value))}>{Array.from({ length: siblings(data.categories, categoryParent).filter(row => row.id !== editingCategory).length + 1 }, (_, index) => <option key={index} value={index}>{index + 1}. mjesto</option>)}</select></label><details className="icon-picker"><summary><CategoryIcon category={{ icon: categoryIcon, color: categoryColor }} />Ikona: {iconLabels[categoryIcon]}</summary><label>Pretraži ikone<input type="search" value={iconQuery} onChange={event => setIconQuery(event.target.value)} /></label><div className="icon-grid">{categoryIcons.filter(icon => matchesSearch(iconQuery, iconLabels[icon], icon)).map(icon => <button type="button" key={icon} aria-label={`Ikona: ${iconLabels[icon]}`} aria-pressed={categoryIcon === icon} onClick={() => setCategoryIcon(icon)}><CategoryIcon category={{ icon, color: categoryColor }} /></button>)}</div>{!categoryIcons.some(icon => matchesSearch(iconQuery, iconLabels[icon], icon)) && <p className="quiet">Nema ikona za ovaj pojam.</p>}</details><div className="color-picker" role="group" aria-label="Boja ikone">{categoryColors.map((color, index) => <button type="button" key={color} aria-label={`Boja: ${['Neutralna', 'Mint', 'Plava', 'Pješčana', 'Ljubičasta', 'Ružičasta'][index]}`} aria-pressed={categoryColor === color} onClick={() => setCategoryColor(color)}><span style={{ background: categoryDisplayColor(color) }} /></button>)}</div></fieldset><div className="category-actions"><button type="button" className="text-button" disabled={busy} onClick={() => back()}>Odustani</button><button className="primary-button" disabled={busy || !newCategory.trim()}>{busy ? 'Spremanje…' : editingCategory ? 'Spremi' : 'Dodaj'}</button></div></form>
     </dialog>
   </div>
+}
+
+function TaskDates({ task, linked, onChange }: { task: Task; linked: boolean; onChange: (patch: Partial<Task>) => void }) {
+  const { plannedDate, dueDate, recurrence } = task
+  const next = nextDates(task)
+  return <>
+    <div className="date-fields">
+      <label>Planirano za<input type="date" value={plannedDate ?? ''} onChange={event => {
+        const date = event.target.value || null
+        onChange({ plannedDate: date, recurrence: recurrence && { ...recurrence, plannedDay: dayOfMonth(date) } })
+      }} /></label>
+      <label>Krajnji rok<input type="date" value={dueDate ?? ''} onChange={event => {
+        const date = event.target.value || null
+        onChange({ dueDate: date, recurrence: recurrence && { ...recurrence, dueDay: dayOfMonth(date) } })
+      }} /></label>
+    </div>
+    {!task.completedAt && <>
+      <label className="field-label" htmlFor="task-repeat">Ponavljanje</label>
+      <select id="task-repeat" value={recurrence?.frequency ?? ''} aria-describedby={recurrence ? 'repeat-help' : undefined}
+        onChange={event => onChange({ recurrence: isFrequency(event.target.value)
+          ? { frequency: event.target.value, plannedDay: dayOfMonth(plannedDate), dueDay: dayOfMonth(dueDate) } : null })}>
+        <option value="">Bez ponavljanja</option>
+        {Object.entries(frequencies).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+      </select>
+      {recurrence && <p className="quiet repeat-help" id="repeat-help" aria-live="polite">
+        {next ? <>Nakon dovršetka nastaje novi zadatak za <strong>{rangeLabel(next)}</strong>
+          {linked && ' Checkbox ostaje povezan s ovim zadatkom.'}
+        </> : recurrenceError(task)}
+      </p>}
+    </>}
+  </>
+}
+
+function rangeLabel({ plannedDate, dueDate }: Pick<Task, 'plannedDate' | 'dueDate'>) {
+  const format = (day: string) => day.split('-').reverse().map(Number).join('. ') + '.'
+  if (plannedDate && dueDate && plannedDate !== dueDate) return `${format(plannedDate)} – ${format(dueDate)}`
+  return format((dueDate ?? plannedDate)!)
 }
 
 function SectionHeading({ kind, label, count }: { kind: 'task' | Note['kind']; label: string; count: number }) {

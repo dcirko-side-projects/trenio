@@ -1,5 +1,6 @@
 import type { JSONContent } from '@tiptap/react'
 import type { Data, Note, Task } from './domain'
+import { nextDates } from './recurrence.ts'
 
 export function contentText(node: JSONContent): string {
   if (node.type === 'text') return node.text ?? ''
@@ -25,11 +26,25 @@ export function changeNode(body: JSONContent, path: number[], change: (node: JSO
   return next
 }
 
+function saveDemoTask(tasks: Task[], task: Task) {
+  const saved = { ...task, version: task.version + 1 }
+  const rows = tasks.filter(row => row.id !== task.id)
+  if (task.completedAt && task.recurrence && tasks.some(row => row.id === task.id && !row.completedAt)) {
+    const dates = nextDates(task)
+    if (dates) {
+      rows.push({ ...task, ...dates, id: crypto.randomUUID(), completedAt: null, remindAt: null, version: 1 })
+      saved.recurrence = null
+    }
+  }
+  if (saved.completedAt) saved.remindAt = null
+  return [...rows, saved]
+}
+
 export function syncDemo(data: Data, kind: 'task' | 'note', item: Task | Note): Data {
-  let next = structuredClone(data)
+  const next = structuredClone(data)
   if (kind === 'task') {
     const task = item as Task
-    next.tasks = next.tasks.filter(row => row.id !== task.id).concat({ ...task, version: task.version + 1 })
+    next.tasks = saveDemoTask(next.tasks, task)
     next.notes = next.notes.map(note => {
       let changed = false
       let body = note.body
@@ -43,8 +58,10 @@ export function syncDemo(data: Data, kind: 'task' | 'note', item: Task | Note): 
     const note = item as Note
     next.notes = next.notes.filter(row => row.id !== note.id).concat({ ...note, version: note.version + 1 })
     for (const { node } of checklistItems(note.body)) {
-      next = { ...next, tasks: next.tasks.map(task => task.id === node.attrs?.taskId && Boolean(task.completedAt) !== Boolean(node.attrs?.checked)
-        ? { ...task, completedAt: node.attrs?.checked ? new Date().toISOString() : null, version: task.version + 1 } : task) }
+      const task = next.tasks.find(row => row.id === node.attrs?.taskId)
+      if (task && Boolean(task.completedAt) !== Boolean(node.attrs?.checked)) {
+        next.tasks = saveDemoTask(next.tasks, { ...task, completedAt: node.attrs?.checked ? new Date().toISOString() : null })
+      }
     }
   }
   return next

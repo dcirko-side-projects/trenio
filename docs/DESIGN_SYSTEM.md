@@ -40,9 +40,10 @@ Kontrasti: glavni tekst na pozadini 13,17:1, bijeli tekst glavnog gumba 14,35:1,
 
 - Mobitel: donja navigacija Pregled / brzo dodavanje / Kategorije, s prostorom za safe area; arhiva je dostupna u zaglavlju i pomoćnom izborniku. Bilješka se uređuje preko cijelog zaslona, a obrazac ima pomicanje i radnje na vrhu.
 - Desktop od 800 px: sažeta bočna navigacija i glavni sadržaj. Bilješke imaju ugodnu širinu za čitanje, bez rastezanja retka preko cijelog ekrana.
-- Danas i Trenutno su tabovi unutar Pregleda, ne dodatne glavne destinacije.
+- Danas, Trenutno i Nadolazeće su tabovi unutar Pregleda. Nadolazeće prikazuje raspon od sutra i gumbe 7 dana i 30 dana. Povratak iz obrasca čuva odabrano razdoblje.
 - Red zadatka: checkbox, naziv i samo relevantni metapodaci. Dodatne radnje dostupne su i tipkovnicom i dodirom, ne samo hoverom.
 - Brzo dodavanje prvo traži naziv; datumi, kategorija i prikvačivanje otkrivaju se po potrebi.
+- Ispod datuma aktivnog zadatka nalazi se izbornik Ponavljanje. Odabir prikazuje sljedeći datum ili raspon i moguću grešku. Red zadatka prikazuje ikonu i učestalost, a nakon dovršetka potvrda navodi sljedeći termin. Ako spremljeni zadatak nije vidljiv u trenutnom tabu Pregleda, potvrda vodi do njegove kategorije.
 - Postavke u izborniku Više mogućnosti → Push obavijesti sadrže jednu kontrolu dozvole za uređaj i opis automatskog rasporeda. Aktivan zadatak ima opcionalni, sažeti odjeljak Dodatni podsjetnik za odabir vremena izvan rasporeda.
 - Editor ima mali skup kontrola i naredbu pretvaranja odlomka u checklistu. Bez izgradnje vlastitog složenog editora.
 - Svaka komponenta ima relevantna stanja učitavanja, praznog sadržaja, greške, fokusa i onemogućenosti.
@@ -67,7 +68,7 @@ Ikona za početni zaslon koristi svijetlu pozadinu, tamni znak i malu crvenu to�
 - Zajednički `SectionHeading` prikazuje semantički naslov h2, Lucide ikonu i broj stavki. Sekcija ima jednu površinu s diskretnim obrubom i radijusom 14 px; pojedinačni redovi unutar nje odvojeni su separatorima.
 - Od 1. 11. pozadina je neutralna svijetla; ikone vrsta sadržaja koriste prigušenu sivu `#505050`. Nazivi i ikone uz boju identificiraju vrstu sadržaja.
 - Dodavanje je zasebna grupa: dva stupca na mobitelu, četiri od 800 px. Dodaj zadatak ima jači obrub i pozadinu; sve četiri postojeće akcije ostaju dostupne. Dodirne površine su najmanje 44 px.
-- Tabovi Danas/Trenutno koriste grupiranu kontrolu s jasno označenim odabirom. Kategorije, pretraga, dijalozi i alatna traka editora koriste iste obrube, razmake i stanja interakcije.
+- Tabovi Pregleda koriste grupiranu kontrolu s jasno označenim odabirom. Kategorije, pretraga, dijalozi i alatna traka editora koriste iste obrube, razmake i stanja interakcije.
 - Mobilno zaglavlje smješta pretragu i izbornik uz datum/oznaku prostora kako naslov ima punu širinu bez dodatnog reda akcija. Pomoćni izbornik zatvara se nakon odabira radnje da ne prekrije sadržaj ili tabove.
 - Prazni prikazi imaju blagu površinu i isprekidani obrub; tekst u Pregledu pojašnjava pronalaženje sadržaja u Kategorijama/pretrazi. Navigacija, filtriranje, spremanje i model podataka ostaju postojeći.
 - Raspored vizualno pregledan na 320, 390, 800 i 1366 px; provjereno odsustvo horizontalnog prelijevanja na Pregledu, kategorijama, sadržaju kategorije, editoru i pretrazi. Fizička mobilna tipkovnica ovom doradom nije dodatno provjerena.

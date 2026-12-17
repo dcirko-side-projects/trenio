@@ -114,6 +114,39 @@ async function setupBackend(page: Page) {
   return state
 }
 
+test('mjesečni zadatak čuva unos nakon greške i učitava pravilo nakon osvježavanja', async ({ page }) => {
+  const state = await setupBackend(page)
+  await page.getByRole('button', { name: 'Dodaj zadatak', exact: true }).click()
+  await page.getByLabel('Naziv zadatka').fill('Mjesečni račun')
+  await page.getByLabel('Planirano za').fill('2025-01-01')
+  await page.getByLabel('Krajnji rok').fill('2025-01-31')
+  const repeat = page.getByLabel('Ponavljanje', { exact: true })
+  await repeat.selectOption('monthly')
+  const save = page.getByRole('button', { name: 'Spremi', exact: true })
+  state.rejectWrite = true
+  await save.click()
+  await expect(page.getByRole('alert')).toContainText('Spremanje nije uspjelo')
+  await expect(repeat).toHaveValue('monthly')
+  expect(state.tasks).toHaveLength(0)
+  state.rejectWrite = false
+  await save.click()
+  await expect(page.getByText('Mjesečni račun')).toBeVisible()
+  expect(state.tasks).toMatchObject([{ repeat_frequency: 'monthly', repeat_planned_day: 1, repeat_due_day: 31 }])
+  await page.getByLabel('Više mogućnosti', { exact: true }).click()
+  const downloadEvent = page.waitForEvent('download')
+  await page.getByRole('button', { name: 'Izvezi podatke' }).click()
+  const download = await downloadEvent
+  const payload = JSON.parse(await readFile((await download.path())!, 'utf8'))
+  expect(payload.tasks[0].recurrence).toEqual({ frequency: 'monthly', plannedDay: 1, dueDay: 31 })
+  await page.reload()
+  await page.getByText('Mjesečni račun').click()
+  await expect(repeat).toHaveValue('monthly')
+  await repeat.selectOption('')
+  await save.click()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  expect(state.tasks).toMatchObject([{ repeat_frequency: null, repeat_planned_day: null, repeat_due_day: null }])
+})
+
 test('push se uključuje jednom u postavkama, a zadatak se sprema samo s rokom', async ({ page }) => {
   const endpoint = 'https://fcm.googleapis.com/fcm/send/synthetic-subscription'
   await page.addInitScript(endpoint => {
@@ -376,7 +409,7 @@ test('plan se sprema kao plan, ponovno dohvaća i izvozi bez gubitka vrste', asy
   await page.getByRole('button', { name: 'Izvezi podatke', exact: true }).click()
   const download = await downloadEvent
   const payload = JSON.parse(await readFile((await download.path())!, 'utf8'))
-  expect(payload.formatVersion).toBe(5)
+  expect(payload.formatVersion).toBe(6)
   expect(payload.notes[0].kind).toBe('plan')
 })
 

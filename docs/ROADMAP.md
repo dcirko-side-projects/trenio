@@ -90,7 +90,7 @@ Unutar dogovorenog funkcionalnog opsega nema preostale planirane razvojne faze. 
 Popis mogućnosti za budući dogovor, a ne odobrenje implementacije ili raspored razvoja. Korisnik je izričito izdvojio podsjetnike; ostale stavke su prijedlozi. Prioriteti se određuju prema svakodnevnom korištenju.
 
 1. **Podsjetnici za zadatke** — pojedinačni push na mobitel s nazivom zadatka automatski prati rok tri dana unaprijed, na dan roka i prvi dan nakon isteka. Dodatni ručni termin ostaje dostupan. Zasebna odgoda iz obavijesti i centar obavijesti ostaju za moguću nadogradnju.
-2. **Ponavljajući zadaci** — dnevno, tjedno ili odabranim danima. Dogovoriti nastanak sljedećeg zadatka, propuštena ponavljanja i očuvanje povijesti dovršenih primjeraka.
+2. **Ponavljajući zadaci** — 17. 12. 2026. uvedeni su dnevni, tjedni, mjesečni i godišnji zadaci. Dovršavanje stvara sljedeći primjerak redom, a prethodni ostaje u arhivi. Tab Nadolazeće prikazuje zadatke za idućih 7 ili 30 dana. Odabir više pojedinačnih dana u tjednu ostaje moguća nadogradnja.
 3. **Automatske sigurnosne kopije** — validirani izvoz na privatni OneDrive, zadržavanje verzija i vidljiva obavijest ako kopiranje ne uspije. Dogovoriti sigurno izvršavanje i pristup bez administratorskih tajni u frontendu.
 4. **Podsjetnik za ručni backup i probni oporavak** — dok kopiranje ostaje ručno, opcionalno podsjećanje na tjedni izvoz i tromjesečnu provjeru oporavka. Podsjetnik sam ne izrađuje kopiju.
 5. **Uvoz i oporavak kroz sučelje** — pregled i validacija kopije prije potvrde. Najprije definirati vraćanje u prazan prostor; spajanje s postojećim sadržajem i rješavanje duplikata zasebna su odluka.

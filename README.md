@@ -6,6 +6,8 @@ Trenio is a mobile-first personal organizer for tasks, notes, ideas, and plans, 
 
 - Organize items by category and keep pinned items in the Current view.
 - Review scheduled and overdue tasks in Today, which uses the Europe/Zagreb time zone.
+- Use **Nadolazeće** for the next 7 or 30 days starting tomorrow, ordered by the earliest planned date or deadline in that window.
+- Repeat tasks daily, weekly, monthly, or yearly. Completion archives the current task and creates one successor, advancing both dates by one interval even if overdue.
 - Receive individual mobile push reminders three days before a deadline, on the deadline, and on the first overdue day. Each reminder displays the task name and opens the task on tap.
 - Turn lines into plan steps, create linked tasks from saved checkboxes, and keep completion in sync.
 - Convert ideas into plans while preserving their content.
@@ -54,6 +56,8 @@ npm run preview
 The demo and connected Playwright checks use isolated local servers. The public-access check uses the configured Supabase public API to verify that anonymous table access and public registration are denied. The build is output to `dist/`. The production site uses Cloudflare Pages Direct Upload. See the original release notes below for the Wrangler command and release verification.
 
 ## Backups
+
+Format 6 includes recurring schedules and the original day numbers for short months. The reader also accepts formats 1–5. Apply `20261217170348_recurring_tasks.sql` before updating the frontend or using the new recovery scripts. Reload existing tabs before exporting.
 
 Use the app menu to export a fresh JSON backup, including archived items. Keep backups private. Use `npm run backup:prepare -- 'C:/path/trenio-backup.json'` to validate the export and generate a SQL rehearsal for temporary tables. The `--restore-empty` option generates a separate script for an empty, configured database. Confirm the target project and owner before running it. The restore script stops if it finds existing data. Generated SQL is stored in the ignored `.local/` directory. The backup size limit is 10 MB.
 

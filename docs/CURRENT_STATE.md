@@ -1,6 +1,16 @@
 # Trenio — trenutačno stanje
 
-Ažurirano: 20. 11. 2026.
+Ažurirano: 17. 12. 2026.
+
+## Nadolazeće i ponavljanje zadataka — 17. 12. 2026.
+
+U Pregledu je dodan tab Nadolazeće s odabirom 7 ili 30 dana od sutra. Vidljivi su aktivni zadaci s planiranim datumom ili rokom u razdoblju, svaki jednom prema bližem datumu. Novi zadatak iz tog taba predlaže sutrašnji datum.
+
+Izbornik na aktivnom zadatku nudi dnevno, tjedno, mjesečno i godišnje ponavljanje uz pregled sljedećeg termina. Dovršavanje, uključujući povezani checkbox, arhivira izvor i stvara jedan novi zadatak za sljedeći interval bez preskakanja. Pravilo se prenosi samo na novi primjerak. Potvrda sada vodi i do kategorije spremljenog zadatka koji se ne vidi u otvorenom tabu Pregleda.
+
+Prošli su lint, provjera tipova, build, 37 domenskih testova, 99 UI provjera na 320/390/1366 px i 18 provjera sa simuliranim Supabaseom. Nakon dorade opisa ponovljene su tri provjere novog taba. Pregledane su snimke taba i obrasca na sve tri širine. Vite upozorava na veličinu glavnog JS paketa (508,36 kB). U izoliranom PGliteu prošlo je svih deset migracija, osam SQL provjera, vježba oporavka i oporavak sintetičke kopije formata 6 u praznu bazu uz provjeru sljedećeg termina.
+
+Prije migracije spremljena je i validirana privatna kopija formata 5 u .local. Nakon uspješne transakcijske vježbe primijenjena je migracija `20261217170348_recurring_tasks.sql` na produkcijskom Supabase projektu. Usporedba svih izvornih polja zadataka potvrđuje očuvanje podataka. SQL provjera ponavljanja prošla je i nakon migracije uz ROLLBACK probnih izmjena. RLS ostaje uključen, bez promjene nalaza sigurnosnog savjetnika. Fizički Samsung i isporuka push obavijesti za nove primjerke nisu provjereni.
 
 ## Automatski push prema roku — 20. 11. 2026.
 

@@ -7,6 +7,7 @@ export type Task = {
   categoryId: string | null
   plannedDate: string | null
   dueDate: string | null
+  recurrence?: { frequency: 'daily' | 'weekly' | 'monthly' | 'yearly'; plannedDay: number | null; dueDay: number | null } | null
   remindAt?: string | null
   completedAt: string | null
   pinned: boolean
@@ -48,6 +49,20 @@ export function isTodayTask(task: Task, today: string): boolean {
   return !task.completedAt && Boolean(
     (task.plannedDate && task.plannedDate <= today) || (task.dueDate && task.dueDate <= today),
   )
+}
+
+export function addCalendarDays(day: string, days: number) {
+  const next = new Date(day + 'T12:00:00Z')
+  next.setUTCDate(next.getUTCDate() + days)
+  return next.toISOString().slice(0, 10)
+}
+
+export function upcomingDate(task: Task, today: string, until: string): string | null {
+  if (task.completedAt) return null
+  const { plannedDate, dueDate } = task
+  const planned = plannedDate && plannedDate > today && plannedDate <= until ? plannedDate : null
+  const due = dueDate && dueDate > today && dueDate <= until ? dueDate : null
+  return planned && due ? (planned < due ? planned : due) : planned ?? due
 }
 
 export function taskGroup(task: Task, today: string): string {

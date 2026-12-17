@@ -38,6 +38,15 @@ small{font-size:12px;color:var(--muted)}
 .tabs{display:flex;gap:4px;padding:4px;background:var(--surface);border:1px solid var(--secondary);border-radius:12px;margin-bottom:var(--space-5);width:fit-content}
 .tabs button{font-size:14px;min-height:44px;padding:10px 24px;color:var(--muted);border-radius:8px}
 .tabs button[aria-pressed=true]{color:var(--highlight);background:var(--surface);box-shadow:inset 0 -2px var(--highlight);font-weight:650}
+.upcoming-range,.upcoming-range>span,.upcoming-range>div{display:flex;align-items:center;gap:6px}
+.upcoming-range{justify-content:space-between;flex-wrap:wrap;margin:-10px 0 16px;color:var(--muted);font-size:13px}
+.upcoming-range button{min-height:44px;padding:0 12px;border-radius:8px;font-weight:600}
+.upcoming-range button[aria-pressed=true]{background:var(--primary);color:var(--surface)}
+@media(max-width:480px){
+  .tabs{width:100%}
+  .tabs button{flex:1 0 auto;padding-inline:5px}
+  .upcoming-range button{padding-inline:8px}
+}
 .section-label{display:flex;align-items:center;gap:var(--space-3);color:var(--accent);padding:var(--space-4);border-bottom:1px solid var(--border)}
 .section-label span{display:grid;place-items:center;min-width:24px;height:24px;background:var(--soft);color:var(--muted);padding:0 7px;border-radius:7px;font-size:12px;font-weight:600;margin-left:auto}
 .task-row{display:flex;align-items:center;gap:12px;min-height:80px;border-bottom:1px solid var(--border);padding:4px 12px 4px 18px}
@@ -93,6 +102,8 @@ small{font-size:12px;color:var(--muted)}
 .draft-fields .title-input{border:0;border-radius:0;border-bottom:1px solid var(--border);font-size:21px;padding:12px 0;box-shadow:none}
 .date-fields{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;font-size:12px;color:var(--muted)}
 .date-fields input{font-size:14px;min-width:0}
+.repeat-help{margin:-10px 0 16px}
+.repeat-help strong{display:inline-block}
 .check-field{padding:8px 0;line-height:1.5;display:flex;align-items:center;gap:10px;min-height:44px;font-size:14px}
 .dialog-footer{border-top:1px solid var(--border);padding:16px 20px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
 .dialog-footer>span{font-size:11px;color:var(--muted)}
