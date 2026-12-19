@@ -1,6 +1,16 @@
 # Trenio — trenutačno stanje
 
-Ažurirano: 17. 12. 2026.
+Ažurirano: 19. 12. 2026.
+
+## Zadaci, obavijesti i podaci — 19. 12. 2026.
+
+Implementirano je 16 odabranih stavki iz pregleda. Izostavljeni su podsjetnik za kopiranje, privici i prijenos iz Samsung Notesa. Detalji ponašanja su u PRODUCT.md i ROADMAP.md.
+
+Prije produkcijske migracije izvoz formata 6 provjeren je prema kontrolnom zbroju izvora, spremljen lokalno i u mapu privatnog OneDrivea te vraćen u izoliranu bazu. Udaljena sinkronizacija nije potvrđena. Nakon uspješne transakcijske vježbe primijenjena je `20261219091714_task_workflows_and_recovery.sql`. Supabase ju bilježi kao `20261219094537_task_workflows_and_recovery`. Ne primjenjivati je ponovno. Usporedba svih izvornih polja kategorija, zadataka, sadržaja i vlasništva prije i nakon migracije potvrdila je očuvanje podataka. Probni zapisi u završnoj produkcijskoj provjeri poništeni su. RLS ostaje uključen na sve tri javne tablice i nalazi sigurnosnog savjetnika nisu se promijenili.
+
+Prošli su lint, TypeScript, build, Deno provjera, 41 jedinična provjera, 105 UI provjera na 320/390/1366 px, 23 provjere sa simuliranim Supabaseom i zaseban offline test produkcijskog builda s probnim računom. Nakon prekida veze provjereni su ponovno učitavanje, prikaz zadatka, unos bilješke, trajnost lokalnog nacrta i spremanje nakon povratka veze. Pregledane su mobilne i desktop snimke. Vite upozorava na glavni JS paket od 526,04 kB.
+
+U izoliranom PGliteu prošlo je svih 11 migracija i devet SQL skripti, vježba oporavka te oporavak u praznu bazu. Provjerena su prava pristupa, odbijanje zastarjele verzije kategorije, odgoda obavijesti, arhiviranje preskočenog termina, odabrani dani i poništavanje neispravnog uvoza. Sigurnosne kopije provjerene su u probnoj mapi preglednika uz simulaciju gubitka prava pisanja. Stvarna mapa privatnog OneDrivea nije povezana s novom funkcijom. Potrebna je fizička provjera na Samsungu, uključujući push i rad bez mreže.
 
 ## Nadolazeće i ponavljanje zadataka — 17. 12. 2026.
 

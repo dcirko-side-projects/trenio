@@ -19,11 +19,13 @@ describe('push podsjetnik', () => {
     const events: Record<string, (event: unknown) => void> = {}
     const showNotification = vi.fn().mockResolvedValue(undefined)
     const openWindow = vi.fn().mockResolvedValue(undefined)
-    new Function('self', workerCode)({
+    const put = vi.fn()
+    const cache = { match: vi.fn(), put, keys: async () => [] }
+    new Function('self', 'caches', workerCode)({
       addEventListener: (type: string, handler: (event: unknown) => void) => { events[type] = handler },
       registration: { showNotification },
       clients: { matchAll: async () => [], openWindow },
-    })
+    }, { open: async () => cache })
     const taskId = '10000000-0000-4000-8000-000000000001'
     let completion: Promise<unknown> | undefined
     const waitUntil = (operation: Promise<unknown>) => { completion = operation }
@@ -43,6 +45,15 @@ describe('push podsjetnik', () => {
     events.notificationclick({ waitUntil, notification: { data: { taskId }, close } })
     await completion
     expect(close).toHaveBeenCalledOnce()
+    events.notificationclick({ waitUntil, action: 'later', notification: { data: { taskId }, close } })
+    await completion
+    expect(put).toHaveBeenLastCalledWith('/later/' + taskId, expect.any(Response))
+    expect(await put.mock.calls.at(-1)![1].json()).toMatchObject({ id: taskId })
+    const count = showNotification.mock.calls.length
+    cache.match.mockResolvedValue(new Response('signed out'))
+    events.push({ waitUntil, data: { json: () => ({ taskId, title: 'Ne prikazuj' }) } })
+    await completion
+    expect(showNotification).toHaveBeenCalledTimes(count)
     expect(openWindow).toHaveBeenCalledWith(`/#task=${taskId}`)
   })
 })

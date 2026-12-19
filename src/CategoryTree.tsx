@@ -5,7 +5,7 @@ import { CategoryIcon } from './CategoryIcon'
 
 export function CategoryTree({ data, expandedIds, onExpandedChange, onOpen, onAdd }: { data: Data; expandedIds: string[]; onExpandedChange: (ids: string[]) => void; onOpen: (id: string | null) => void; onAdd: () => void }) {
   function row(category: Category | { id: null; name: string }, child = false) {
-    const count = data.tasks.filter(item => item.categoryId === category.id && !item.completedAt).length + data.notes.filter(item => item.categoryId === category.id && !item.archivedAt).length
+    const count = data.tasks.filter(item => item.categoryId === category.id && !item.completedAt && !item.skippedAt).length + data.notes.filter(item => item.categoryId === category.id && !item.archivedAt).length
     return <button className={`category-row${child ? ' subcategory-row' : ''}`} onClick={() => onOpen(category.id)}><span className="folder-icon"><CategoryIcon category={category.id ? category : undefined} /></span><span>{category.name}<small>{count} {{ one: 'stavka', few: 'stavke', other: 'stavki' }[new Intl.PluralRules('hr').select(count) as 'one' | 'few' | 'other']}{child ? ' · Podkategorija' : ''}</small></span><ChevronRight size={18} /></button>
   }
   return <section className="categories" aria-label="Popis kategorija">

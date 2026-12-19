@@ -25,6 +25,12 @@ async function setupBackend(page: Page) {
     if (request.method() === 'OPTIONS') return route.fulfill({ status: 204, headers })
     if (url.pathname === '/auth/v1/token') return reply({ access_token: token, refresh_token: 'synthetic-refresh', token_type: 'bearer', expires_in: 3600, expires_at: expiry, user })
     if (url.pathname === '/auth/v1/user') return reply(user)
+    if (url.pathname === '/auth/v1/logout') return route.fulfill({ status: 204, headers })
+    if (url.pathname === '/rest/v1/rpc/restore_empty_backup') {
+      if (state.tasks.length || state.categories.length || state.notes.length) return reply({code:'P0002'},400)
+      for (const task of request.postDataJSON().snapshot.tasks) state.tasks.push({ ...task, owner_id:user.id, planned_date:task.plannedDate, due_date:null, category_id:null, completed_at:null })
+      return reply(null)
+    }
     if (url.pathname === '/rest/v1/rpc/is_app_owner') return reply(true)
     if (url.pathname === '/rest/v1/rpc/task_push_device') {
       const { endpoint, device, disable } = request.postDataJSON()
@@ -150,11 +156,12 @@ test('mjesečni zadatak čuva unos nakon greške i učitava pravilo nakon osvje�
 test('push se uključuje jednom u postavkama, a zadatak se sprema samo s rokom', async ({ page }) => {
   const endpoint = 'https://fcm.googleapis.com/fcm/send/synthetic-subscription'
   await page.addInitScript(endpoint => {
-    let device: { endpoint: string; toJSON: () => unknown; unsubscribe: () => Promise<boolean> } | null = null
+    // A real browser keeps the subscription across page loads.
+    const device = { endpoint, toJSON: () => ({ endpoint }), unsubscribe: async () => { localStorage.removeItem('test-subscription'); return true } }
     Object.defineProperty(Notification, 'permission', { get: () => 'granted' })
-    PushManager.prototype.getSubscription = async () => device as PushSubscription | null
+    PushManager.prototype.getSubscription = async () => localStorage.getItem('test-subscription') ? device as unknown as PushSubscription : null
     PushManager.prototype.subscribe = async () => {
-      device = { endpoint, toJSON: () => ({ endpoint }), unsubscribe: async () => { device = null; return true } }
+      localStorage.setItem('test-subscription', 'yes')
       return device as unknown as PushSubscription
     }
   }, endpoint)
@@ -213,6 +220,10 @@ test('push se uključuje jednom u postavkama, a zadatak se sprema samo s rokom',
   await page.getByRole('button', { name: 'Ukloni podsjetnik' }).click()
   await save.click()
   await expect.poll(() => state.tasks[0].remind_at).toBeNull()
+  await menu.click()
+  await page.getByRole('button',{name:'Odjava'}).click()
+  await expect(page.getByLabel('Email',{exact:true})).toBeVisible()
+  expect(state.pushEndpoint).toBeNull()
 })
 
 test('spremljeni zadatak se ponovno učita, a zastarjela izmjena čuva unos', async ({ page }) => {
@@ -409,7 +420,7 @@ test('plan se sprema kao plan, ponovno dohvaća i izvozi bez gubitka vrste', asy
   await page.getByRole('button', { name: 'Izvezi podatke', exact: true }).click()
   const download = await downloadEvent
   const payload = JSON.parse(await readFile((await download.path())!, 'utf8'))
-  expect(payload.formatVersion).toBe(6)
+  expect(payload.formatVersion).toBe(7)
   expect(payload.notes[0].kind).toBe('plan')
 })
 
@@ -553,4 +564,180 @@ test('kategorija čuva ikonu i boju nakon greške i učitavanja; sukob verzije �
   await expect(form.getByRole('alert')).toContainText('drugom uređaju')
   await expect(form.getByLabel('Naziv', { exact: true })).toHaveValue('Moj nespremljeni naziv')
   expect(state.categories[0].name).toBe('Noviji naziv kategorije')
+})
+
+test('lokalni nacrt ostaje nakon osvježavanja i čeka potvrdu spremanja', async ({page,context}) => {
+  const state = await setupBackend(page)
+  const button = (name:string) => page.getByRole('button',{name,exact:true})
+  await page.getByLabel('Više mogućnosti').click()
+  await button('Podaci i kopije').click()
+  await button('Uključi rad bez mreže').click()
+  await expect(button('Isključi rad bez mreže')).toBeEnabled()
+  await page.screenshot({path:'.local/ui-review/storage-mobile.png'})
+  await page.keyboard.press('Escape')
+  await context.setOffline(true)
+  await button('Dodaj zadatak').click()
+  await page.getByLabel('Naziv zadatka').fill('Nacrt bez mreže')
+  await button('Na uređaj').click()
+  await expect(button('Nacrt bez mreže')).toBeVisible()
+  expect(state.tasks).toHaveLength(0)
+  await context.setOffline(false)
+  await page.reload()
+  await button('Nacrt bez mreže').click()
+  state.rejectWrite=true
+  await button('Spremi').click()
+  await expect(page.getByRole('alert')).toContainText('nije uspjelo')
+  state.rejectWrite=false
+  await button('Spremi').click()
+  await expect(page.getByRole('region',{name:'Lokalni nacrti'})).toHaveCount(0)
+  await expect(page.getByText('Nacrt bez mreže',{exact:true})).toBeVisible()
+  expect(state.tasks).toHaveLength(1)
+})
+
+test('provjera i uvoz stare kopije samo u prazan prostor', async ({page})=>{
+  const state = await setupBackend(page)
+  const button = (name:string) => page.getByRole('button',{name,exact:true})
+  const open = async () => {
+    await page.getByLabel('Više mogućnosti').click()
+    await button('Podaci i kopije').click()
+  }
+  await open()
+  const file = page.getByLabel('Odaberi JSON kopiju')
+  await file.setInputFiles({name:'invalid.json',mimeType:'application/json',buffer:Buffer.from('{}')})
+  await expect(page.getByRole('alert')).toContainText('nije valjana')
+  const backup = {formatVersion:6,demo:false,exportedAt:'2026-12-19T10:00:00Z',categories:[],notes:[],tasks:[
+    {id:'30000000-0000-4000-8000-000000000022',title:'Vraćeni zadatak',version:1,categoryId:null,plannedDate:'2020-12-01',dueDate:null,completedAt:null,pinned:false},
+  ]}
+  const choose = () => file.setInputFiles({name:'demo.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(backup))})
+  await choose()
+  await expect(button('Vrati kopiju')).toBeEnabled()
+  page.once('dialog',d=>d.accept())
+  await button('Vrati kopiju').click()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(page.getByText('Vraćeni zadatak',{exact:true})).toBeVisible()
+  await open()
+  await choose()
+  await expect(button('Vrati kopiju')).toBeDisabled()
+  expect(state.tasks).toHaveLength(1)
+})
+
+test('ponovni pokušaj iz popisa ponavlja radnju i odgoda obavijesti čuva ručni termin',async ({page})=>{
+  const state = await setupBackend(page)
+  const button = (name:string) => page.getByRole('button',{name,exact:true})
+  await button('Dodaj zadatak').click()
+  await page.getByLabel('Naziv zadatka').fill('Termin')
+  await page.getByText('Dodatni podsjetnik',{exact:true}).click()
+  await page.getByLabel('Datum i vrijeme podsjetnika').fill('2099-12-12T10:00')
+  await button('Spremi').click()
+  state.rejectWrite = true
+  await button('Prikvači u Trenutno: Termin').click()
+  await button('Pokušaj ponovno').waitFor()
+  state.rejectWrite = false
+  await button('Pokušaj ponovno').click()
+  await expect(button('Ukloni iz Trenutno: Termin')).toBeVisible()
+  const task = state.tasks[0]
+  await page.evaluate(async id=>{
+    const cache = await caches.open('trenio-inbox')
+    await cache.put('/received/test',Response.json({id,time:Date.now(),kind:'manual'}))
+  },task.id)
+  await page.getByLabel('Više mogućnosti').click()
+  await button('Push obavijesti').click()
+  await button('Odgodi 15 min').click()
+  await expect(page.getByText('Podsjetnik je odgođen za 15 minuta.')).toBeVisible()
+  expect(state.tasks[0].remind_at).toBe('2099-12-12T09:00:00.000Z')
+  expect(state.tasks[0]).toHaveProperty('snooze_at')
+})
+
+test('offline build otvara spremljeni pregled i editor bez mreže te sprema nakon povratka', async ({page,context})=>{
+  const state = await setupBackend(page)
+  const button = (name:string) => page.getByRole('button',{name,exact:true})
+  await button('Dodaj zadatak').click()
+  await page.getByLabel('Naziv zadatka').fill('Postojeći zadatak')
+  await button('Spremi').click()
+  await page.getByText('Postojeći zadatak',{exact:true}).waitFor()
+  await page.getByLabel('Više mogućnosti').click()
+  await button('Podaci i kopije').click()
+  await button('Uključi rad bez mreže').click()
+  await expect(button('Isključi rad bez mreže')).toBeEnabled()
+  await page.keyboard.press('Escape')
+  await page.waitForFunction(()=>!!navigator.serviceWorker.controller)
+  await context.setOffline(true)
+  await page.reload()
+  await expect(page.getByText('Postojeći zadatak',{exact:true})).toBeVisible()
+  await button('Nova bilješka').click()
+  await page.getByLabel('Naslov bilješke').fill('Lokalna bilješka')
+  await page.getByRole('textbox',{name:'Sadržaj bilješke'}).fill('Uredio bez veze')
+  await button('Na uređaj').click()
+  await button('Lokalna bilješka').waitFor()
+  await page.reload()
+  await button('Lokalna bilješka').click()
+  await expect(page.getByRole('textbox',{name:'Sadržaj bilješke'})).toContainText('Uredio bez veze')
+  await context.setOffline(false)
+  await button('Spremi').click()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  expect(state.notes).toHaveLength(1)
+})
+
+test('tjedna kopija koristi odabranu mapu, čuva verzije i upozorava na izgubljen pristup', async ({page}) => {
+  await page.setViewportSize({width:1366,height:900})
+  await page.addInitScript(() => {
+    Object.defineProperty(window, 'showDirectoryPicker', { value: async () => {
+      const storage = await navigator.storage.getDirectory()
+      return storage.getDirectoryHandle('Kopije', {create:true})
+    } })
+    FileSystemDirectoryHandle.prototype.queryPermission = async () => localStorage.getItem('deny-test') ? 'denied' : 'granted'
+  })
+  await setupBackend(page)
+  const button = (name:string) => page.getByRole('button',{name,exact:true})
+  const open = async () => {
+    await page.getByLabel('Više mogućnosti').click()
+    await button('Podaci i kopije').click()
+  }
+  await open()
+  page.once('dialog',d=>d.accept())
+  await button('Odaberi mapu').click()
+  await expect(page.getByText(/Provjereno na uređaju/)).toBeVisible()
+  const fileCount = () => page.evaluate(async () => {
+    const folder = await (await navigator.storage.getDirectory()).getDirectoryHandle('Kopije')
+    let count = 0
+    for await (const handle of folder.values()) if (handle.kind === 'file') {
+      const backup = JSON.parse(await (await handle.getFile()).text())
+      if (backup.formatVersion === 7 && !backup.demo) count++
+    }
+    return count
+  })
+  expect(await fileCount()).toBe(1)
+  await page.reload()
+  await open()
+  await expect(page.getByText(/Provjereno na uređaju/)).toBeVisible()
+  expect(await fileCount()).toBe(1)
+  await button('Izradi kopiju sada').click()
+  await expect.poll(fileCount).toBe(2)
+  await page.screenshot({path:'.local/ui-review/storage-desktop.png'})
+  await page.evaluate(()=>localStorage.setItem('deny-test','true'))
+  await button('Izradi kopiju sada').click()
+  await expect(page.getByRole('dialog').getByRole('alert')).toContainText('nije potvrđeno')
+  expect(await fileCount()).toBe(2)
+})
+
+test('arhiva sortira po trenutku dovršavanja i odgoda iz obavijesti otvara samo aplikaciju',async ({page})=>{
+  const state = await setupBackend(page)
+  const button = (name:string) => page.getByRole('button',{name,exact:true})
+  for (const name of ['Prvi','Drugi','Treći']) {
+    await button('Dodaj zadatak').click()
+    await page.getByLabel('Naziv zadatka').fill(name)
+    await button('Spremi').click()
+    await page.getByText(name,{exact:true}).waitFor()
+    if (name!=='Treći') await button('Dovrši zadatak: '+name).click()
+  }
+  await page.evaluate(async id=>{
+    const cache = await caches.open('trenio-inbox')
+    await cache.put('/later/'+id,Response.json({id,until:Date.now()+900000}))
+    navigator.serviceWorker.dispatchEvent(new MessageEvent('message',{data:{type:'trenio-task-reminder',taskId:id}}))
+  },state.tasks[2].id)
+  await expect(page.getByText('Podsjetnik je odgođen za 15 minuta.')).toBeVisible()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await button('Otvori arhivu').click()
+  await expect(page.locator('.task-content > span')).toHaveText(['Drugi','Prvi'])
+  await expect(page.locator('.task-content').first()).toContainText('Dovršeno')
 })

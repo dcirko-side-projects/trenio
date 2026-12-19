@@ -24,7 +24,7 @@ begin
   get diagnostics affected = row_count;
   if affected <> 0 then raise exception 'Stale conversion was accepted'; end if;
   update public.notes set kind = 'idea' where id = idea and version = 2;
-  perform public.delete_category(category);
+  perform public.delete_category(category, (select version from public.categories where id = category));
   if not exists(select 1 from public.notes where id = idea and kind = 'idea' and category_id is null and body = content and version = 4) then
     raise exception 'Category deletion lost idea';
   end if;

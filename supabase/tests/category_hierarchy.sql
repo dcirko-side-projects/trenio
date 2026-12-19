@@ -43,11 +43,11 @@ begin
   if (select sort_order from public.categories where id = other) <> 0 or (select sort_order from public.categories where id = root) <> 1 then raise exception 'Reordering failed'; end if;
   -- A same-name root must not prevent deleting the parent or lose its children.
   perform public.save_category(third, 'Moved child ' || child, null, 'folder', '#B4D6D3', 0, 99);
-  perform public.delete_category(other);
+  perform public.delete_category(other, (select version from public.categories where id = other));
   if not exists(select 1 from public.categories where id = child and parent_id is null and name like 'Moved child % · %')
     or not exists(select 1 from public.tasks where id = task and category_id = child)
     or not exists(select 1 from public.notes where id = note and category_id = child and kind = 'plan') then raise exception 'Parent deletion lost data'; end if;
-  perform public.delete_category(child);
+  perform public.delete_category(child, (select version from public.categories where id = child));
   if not exists(select 1 from public.tasks where id = task and category_id is null)
     or not exists(select 1 from public.notes where id = note and category_id is null) then raise exception 'Child deletion lost content'; end if;
   begin

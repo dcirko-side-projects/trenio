@@ -14,7 +14,11 @@ Trenio is a mobile-first personal organizer for tasks, notes, ideas, and plans, 
 - Search names, content, and categories without case or accent sensitivity. Enable archive search to include completed or archived items.
 - Export current and archived data as JSON.
 
-The hosted app requires internet access and a single owner account. Local development defaults to a clearly marked in-memory demo when Supabase is unconfigured. Demo edits disappear on refresh. Supabase storage checks record versions before accepting changes, so an older edit cannot silently overwrite a newer one.
+The hosted app uses a single owner account. Initial sign-in requires internet access. Local development defaults to a clearly marked in-memory demo when Supabase is unconfigured. Demo edits disappear on refresh. Supabase storage checks record versions before accepting changes, so an older edit cannot silently overwrite a newer one.
+
+The local update of 19 December adds deferral, skipped occurrences, weekday selection, dated archives and a device notification inbox with a 15-minute snooze. To release this update, first verify a fresh export, apply `20261219091714_task_workflows_and_recovery.sql`, then publish the frontend built with `npm run build` and refresh existing tabs. The earlier unversioned category deletion RPC is disabled for clients.
+
+On a trusted device, enable **Više mogućnosti → Podaci i kopije → Uključi rad bez mreže** while online. With a valid session, offline viewing and local drafts are available after the app shell is installed. Open each local draft and save it after reconnecting. Signing out clears local drafts, the cached snapshot, the selected backup folder and the device subscription.
 
 ## Run locally
 
@@ -48,6 +52,7 @@ npm run typecheck
 npm test
 npm run test:e2e
 npm run test:connected
+npm run test:offline
 npm run check:public-access
 npm run build
 npm run preview
@@ -57,11 +62,13 @@ The demo and connected Playwright checks use isolated local servers. The public-
 
 ## Backups
 
-Format 6 includes recurring schedules and the original day numbers for short months. The reader also accepts formats 1–5. Apply `20261217170348_recurring_tasks.sql` before updating the frontend or using the new recovery scripts. Reload existing tabs before exporting.
+Format 7 adds weekly selections, skipped timestamps and deferral dates. The reader also accepts formats 1–6. Recovery requires all migrations in order.
+
+Under **Podaci i kopije**, preview and restore a validated export into an empty account. The same panel allows you to select the private OneDrive backup directory on a laptop. The app writes a verified file immediately, then checks weekly eligibility on startup, when reconnecting and hourly while open. Folder permissions may need renewal. Cloud sync is handled by OneDrive. Local verification covers the file on disk. Existing files are retained.
 
 Use the app menu to export a fresh JSON backup, including archived items. Keep backups private. Use `npm run backup:prepare -- 'C:/path/trenio-backup.json'` to validate the export and generate a SQL rehearsal for temporary tables. The `--restore-empty` option generates a separate script for an empty, configured database. Confirm the target project and owner before running it. The restore script stops if it finds existing data. Generated SQL is stored in the ignored `.local/` directory. The backup size limit is 10 MB.
 
-Push subscriptions, reminder schedules, and delivery records are excluded. Set any needed reminders again after restoring a backup.
+Local drafts, push subscriptions, manual reminders, snoozed reminders and delivery records are excluded. Automatic reminders follow restored due dates.
 
 ## Documentation
 

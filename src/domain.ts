@@ -7,7 +7,10 @@ export type Task = {
   categoryId: string | null
   plannedDate: string | null
   dueDate: string | null
-  recurrence?: { frequency: 'daily' | 'weekly' | 'monthly' | 'yearly'; plannedDay: number | null; dueDay: number | null } | null
+  deferredUntil?: string | null
+  skippedAt?: string | null
+  snoozeAt?: string | null
+  recurrence?: { weekdays?: number[]; frequency: 'daily' | 'weekly' | 'monthly' | 'yearly'; plannedDay: number | null; dueDay: number | null } | null
   remindAt?: string | null
   completedAt: string | null
   pinned: boolean
@@ -45,9 +48,13 @@ export function todayInZagreb(now = new Date()): string {
   return `${get('year')}-${get('month')}-${get('day')}`
 }
 
+export function archivedAt(task: Task) { return task.completedAt ?? task.skippedAt ?? null }
+export function plannedFor(task: Task) { return task.deferredUntil ?? task.plannedDate }
+
 export function isTodayTask(task: Task, today: string): boolean {
-  return !task.completedAt && Boolean(
-    (task.plannedDate && task.plannedDate <= today) || (task.dueDate && task.dueDate <= today),
+  const planned = plannedFor(task)
+  return !archivedAt(task) && Boolean(
+    (planned && planned <= today) || (task.dueDate && task.dueDate <= today),
   )
 }
 
@@ -58,8 +65,9 @@ export function addCalendarDays(day: string, days: number) {
 }
 
 export function upcomingDate(task: Task, today: string, until: string): string | null {
-  if (task.completedAt) return null
-  const { plannedDate, dueDate } = task
+  if (archivedAt(task)) return null
+  const plannedDate = plannedFor(task)
+  const { dueDate } = task
   const planned = plannedDate && plannedDate > today && plannedDate <= until ? plannedDate : null
   const due = dueDate && dueDate > today && dueDate <= until ? dueDate : null
   return planned && due ? (planned < due ? planned : due) : planned ?? due
@@ -68,7 +76,8 @@ export function upcomingDate(task: Task, today: string, until: string): string |
 export function taskGroup(task: Task, today: string): string {
   if (task.dueDate && task.dueDate < today) return 'Rok je prošao'
   if (task.dueDate === today) return 'Rok danas'
-  if (task.plannedDate && task.plannedDate < today) return 'Ranije planirano'
+  const planned = plannedFor(task)
+  if (planned && planned < today) return 'Ranije planirano'
   return 'Za danas'
 }
 
@@ -109,6 +118,6 @@ export function compareTaskDueDates(a: Task, b: Task): number {
 }
 
 export function compareTodayTasks(a: Task, b: Task): number {
-  const plannedOrder = !a.dueDate && !b.dueDate ? (a.plannedDate ?? '').localeCompare(b.plannedDate ?? '') : 0
+  const plannedOrder = !a.dueDate && !b.dueDate ? (plannedFor(a) ?? '').localeCompare(plannedFor(b) ?? '') : 0
   return compareTaskDueDates(a, b) || plannedOrder || a.title.localeCompare(b.title, 'hr') || a.id.localeCompare(b.id)
 }

@@ -46,7 +46,7 @@ begin
       raise exception 'Noncanonical link accepted';
     exception when raise_exception then if sqlerrm = 'Noncanonical link accepted' then raise; end if; end;
   end if;
-  perform public.delete_category(category);
+  perform public.delete_category(category, (select version from public.categories where id = category));
   if not exists(select 1 from public.notes where id = source_id and category_id is null)
     or not exists(select 1 from public.tasks where id = target_id and category_id is null) then raise exception 'Category preservation failed'; end if;
   update public.tasks set completed_at = now(), title = 'Independent task title' where id = target_id;

@@ -297,6 +297,40 @@ input::placeholder{color:var(--muted);opacity:1}
 .reminder-input input{min-width:0;max-width:100%;font-size:16px}
 .push-device{margin-top:8px}
 
+.task-row{gap:6px;padding-right:8px}
+.task-row .task-check{margin-right:8px}
+.task-content small>span{max-width:100%;overflow-wrap:anywhere}
+.quick-action{color:var(--muted)}
+.quick-panel{max-width:420px}
+.quick-panel .dialog-header h2,.inbox-row,.storage-panel,.local-drafts{overflow-wrap:anywhere}
+.quick-panel .draft-fields{display:grid;gap:6px;padding-bottom:18px}
+.quick-panel .text-button,.storage-panel .text-button,.weekday-group button{border:1px solid var(--border)}
+.quick-panel .text-button{justify-content:flex-start}
+.quick-panel .quiet{margin:0 0 8px}
+.weekday-group{padding:0;border:0;margin:16px 0 0;min-width:0}
+.weekday-group legend{font-size:14px;font-weight:600;margin-bottom:8px}
+.weekday-group>div{display:flex;flex-wrap:wrap;gap:5px}
+.weekday-group button{min-width:44px;min-height:44px;border-radius:10px;font-size:13px}
+.weekday-group button[aria-pressed=true]{color:white;background:var(--text);border-color:var(--text)}
+.local-drafts{border:1px solid var(--border);border-radius:14px;padding:14px 16px;margin:12px 0}
+.local-drafts h2,.storage-panel h3,.push-settings h3{font-size:16px;margin:4px 0 8px}
+.local-drafts>div{display:flex;justify-content:space-between;align-items:center;border-top:1px solid var(--border)}
+.local-drafts .text-button,.inbox-row .text-button{text-align:left;overflow-wrap:anywhere;min-width:0}
+.storage-panel .draft-fields{padding-bottom:22px;min-width:0}
+.file-choice{display:inline-flex;position:relative;align-items:center;min-height:44px;padding:8px 12px;border:1px solid var(--border);border-radius:8px;font-size:13px;overflow:hidden}
+.file-choice:focus-within{outline:2px solid var(--highlight);outline-offset:2px}
+.file-choice input{position:absolute;inset:0;opacity:0;width:100%;cursor:pointer}
+.storage-panel .text-button{margin:0 6px 6px 0}
+.storage-panel h3:not(:first-child),.push-settings h3{padding-top:18px;margin-top:16px;border-top:1px solid var(--border)}
+.inbox-row{padding:10px 0;border-top:1px solid var(--border)}
+.inbox-row small{display:block;color:var(--muted)}
+.popover{min-width:min(224px,86vw)}
+@media(max-width:420px){
+  .task-row{padding-left:12px;padding-right:2px;gap:2px}
+  .task-row .task-check{margin-right:10px}
+  .task-content small{gap:4px 8px}
+}
+
 h1[tabindex="-1"]:focus,#draft-heading:focus,#category-heading:focus{outline:none}
 
 .conflict-panel{margin:12px 20px;padding:12px;background:var(--soft);border-radius:8px;overflow-wrap:anywhere;white-space:pre-wrap}

@@ -1,5 +1,15 @@
 # Trenio — tehnički prijedlog
 
+## Zadaci, kopije i lokalni rad — 19. 12. 2026.
+
+Jedanaesta migracija `20261219091714_task_workflows_and_recovery.sql` proširuje tasks poljima deferred_until, skipped_at, repeat_weekdays (ISO 1–7) i snooze_at. Okidač prenosi pravilo na jedan novi primjerak nakon dovršenja ili preskakanja. Isporuka preskače arhivu, a snooze_at koristi isti jednosatni prozor kao ručni termin. Istodobni termini šalju jednu obavijest. Stara funkcija brisanja kategorije s jednim argumentom gubi pravo izvršavanja za klijente. Nova traži očekivanu verziju unutar zaključavanja.
+
+RPC restore_empty_backup koristi prava pozivatelja, provjeru vlasnika, RLS i isto transakcijsko zaključavanje kao pisanja nad kategorijama i sadržajem. Uvoz odbija postojeće zapise. Provjereni JSON formata 7 uključuje odgodu zadatka, preskakanje i dane u tjednu. Podaci push pretplate, termini ručnih i odgođenih obavijesti te lokalni nacrti izostavljeni su. Alat i sučelje koriste isti parser i konačni kompaktni JSON do 10 MiB.
+
+`npm run build` nakon Vitea upisuje popis javnih resursa u service worker. Kod neuspjelog mrežnog dohvata koristi se odgovarajući statički resurs. API pozivi nisu dio predmemorije. Centar na uređaju pamti identifikator zadatka, vrstu i vrijeme, a naslov dohvaća iz trenutačnih podataka. Odjava utišava primanje, zatvara obavijesti i odjavljuje uređaj. Odgoda se izvršava kroz prijavljenu aplikaciju uz provjeru verzije zadatka.
+
+IndexedDB po vlasniku opcionalno čuva zadnji dohvat, eksplicitno spremljene nacrte s verzijom i odabranu mapu. Aplikacija provjerava dospijeće kopije pri učitavanju, povratku veze i svaki sat dok je otvorena. Web Locks serijalizira kopiranje između kartica gdje ga preglednik podržava. File System Access API treba korisnički odabranu mapu i dozvolu. Nakon pisanja provjerava se sadržaj lokalne datoteke. Nema pristupnih tokena za Microsoft ni automatskog brisanja.
+
 ## Ponavljanje zadataka — 17. 12. 2026.
 
 Migracija `20261217170348_recurring_tasks.sql` dodaje `repeat_frequency`, `repeat_planned_day` i `repeat_due_day` u `tasks`. Postojeći zadaci dobivaju NULL. Izvorni brojevi dana čuvaju raspored kad veljača skrati mjesec. Datumi se pomiču za 1 ili 7 kalendarskih dana, odnosno 1 ili 12 mjeseci. Izračun je neovisan o trenutku dovršavanja. `src/recurrence.ts` računa iste datume za pregled i demo.
@@ -32,7 +42,7 @@ Stilovi su CSS sa semantičkim tokenima, bez dodatnog UI frameworka. Editor kori
 
 Frontend je moguće statički hostati. Početni obrazac koristi email i lozinku prethodno kreiranog vlasnika; nema javne registracije. Odabran je Cloudflare Pages Free, prema provjerenim uvjetima od 27. 10. 2026. Ne obećavati besplatan trajni rad ni automatske sigurnosne kopije bez provjere odabranog plana.
 
-Pripremljeni su `public/manifest.webmanifest`, standalone prikaz, ikone 192/512 px i Apple touch ikona. Nije uveden service worker ni predmemorija privatnih podataka; početna verzija radi uz internet. PWA instalaciju provjeriti nakon hostinga i HTTPS-a na stvarnom mobitelu. Bez offline reda izmjena, CRDT-a, zasebnog backenda, Dockera ili mikroservisa u početnoj verziji.
+Pripremljeni su `public/manifest.webmanifest`, standalone prikaz, ikone 192/512 px i Apple touch ikona. Početna verzija radila je uz internet. Service worker za push uveden je 20. 11., a opcionalan rad bez mreže opisan je u nadogradnji od 19. 12.
 
 ## Jednostavna struktura i tok
 
@@ -46,7 +56,7 @@ Povratak se prati i preko `visibilitychange` događaja, što pokriva ponovno otv
 
 ## Implementirani logički model
 
-Početna SQL shema je u `supabase/migrations/202610250001_initial.sql`; ručno je primijenjena kroz SQL Editor. Ne pokretati je ponovno na postojećoj bazi. Prije eventualnog uvođenja CLI migracija potrebno je uskladiti povijest migracija jer izvršavanje kroz SQL Editor nije CLI evidencija. Postoje kategorije, zadaci i sadržaj (notes.kind: note/plan/idea); povezivanje je atribut unutar JSON tijela prema odjeljku niže. Aktualni redoslijed svih sedam migracija nalazi se u README-u.
+Početna SQL shema je u `supabase/migrations/202610250001_initial.sql`; ručno je primijenjena kroz SQL Editor. Ne pokretati je ponovno na postojećoj bazi. Prije eventualnog uvođenja CLI migracija potrebno je uskladiti povijest migracija jer izvršavanje kroz SQL Editor nije CLI evidencija. Postoje kategorije, zadaci i sadržaj (notes.kind: note/plan/idea); povezivanje je atribut unutar JSON tijela prema odjeljku niže. Aktualni redoslijed migracija prati nazive datoteka u `supabase/migrations`.
 
 | Entitet | Ključni podaci i odnosi |
 |---|---|
@@ -104,7 +114,7 @@ Nadogradnja planova od 28. 10. koristi novu migraciju `202610280001_plans.sql`: 
 
 Prije uvođenja hijerarhije kategorija izvoz je koristio format 4 (ideje su uvele format 3) i polje `kind`; parser prihvaća i formate 1/2/3 (format 1 bez vrste čita kao bilješke). Oporavak novim alatom zahtijeva sve migracije. Zadržavanje nove verzije formata sprječava da stari alat obnovi planove kao obične bilješke. Prije objave nove verzije mora se prvo primijeniti aditivna migracija; stariji otvoreni klijenti trebaju ponovno učitati aplikaciju prije rada s planovima ili izvoza.
 
-- `src/backup.ts` izvozi format 6, prihvaća formate 1–5 i validira tipove, UUID-ove, datume, ponavljanje, verzije, jedinstvenost i veze kategorija te podržane čvorove editora i protokole linkova. Granica je 10 MB. Probni izvoz ne prihvaća se kao prava kopija.
+- `src/backup.ts` izvozi format 7, prihvaća formate 1–6 i validira tipove, UUID-ove, datume, ponavljanje, verzije, jedinstvenost i veze kategorija te podržane čvorove editora i protokole linkova. Granica je 10 MB. Probni izvoz ne prihvaća se kao prava kopija.
 - Izvoz dohvaća svježe podatke kroz postojeći klijent. Ne stvara datoteku ako dohvat ili validacija ne uspiju. To nije transakcijski snapshot istodobnih izmjena na više uređaja.
 - `scripts/prepare-recovery.ts` generira SQL u `.local/`, bez ispisivanja privatnog sadržaja. Alat je provjeren na Nodeu 24 i koristi ugrađeno uklanjanje TypeScript tipova.
 - Zadano se oporavak izvodi nad privremenim klonovima tablica s provjerama i vezama, uz ROLLBACK. Taj put je uspješno izveden na stvarnom izvozu.

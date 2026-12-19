@@ -29,10 +29,20 @@ function shiftMonth(date: string | null, day: number | null, offset: number) {
   return `${String(year).padStart(4, '0')}-${pad(month)}-${pad(Math.min(day, end.getUTCDate()))}`
 }
 
+export const weekdayLabels = ['Pon', 'Uto', 'Sri', 'Čet', 'Pet', 'Sub', 'Ned']
+
+export function weekday(day: string) {
+  return new Date(day + 'T12:00:00Z').getUTCDay() || 7
+}
+
 export function recurrenceError({ recurrence, plannedDate, dueDate }: Task) {
   if (!recurrence) return null
   if (!plannedDate && !dueDate) return 'Za ponavljanje odaberi planirani datum ili krajnji rok.'
-  const { plannedDay, dueDay, frequency } = recurrence
+  const { plannedDay, dueDay, frequency, weekdays } = recurrence
+  if (weekdays !== undefined && (frequency !== 'weekly' || !Array.isArray(weekdays) || !weekdays.length ||
+    weekdays.some(day => !Number.isInteger(day) || day < 1 || day > 7) || new Set(weekdays).size !== weekdays.length)) {
+    return 'Odaberi dane ponavljanja.'
+  }
   if (plannedDate && dueDate && (plannedDate > dueDate ||
     (plannedDate === dueDate && plannedDay && dueDay && plannedDay > dueDay))) {
     return 'Za ponavljanje krajnji rok mora biti na planirani datum ili kasnije.'
@@ -53,10 +63,13 @@ export function nextDates(task: Task) {
   if (!recurrence || recurrenceError(task)) return null
   const { frequency, plannedDay, dueDay } = recurrence
   if (frequency === 'daily' || frequency === 'weekly') {
-    const days = frequency === 'daily' ? 1 : 7
+    const start = weekday((task.plannedDate ?? task.dueDate)!)
+    const days = recurrence.weekdays
+      ? Math.min(...recurrence.weekdays.map(day => (day - start + 7) % 7 || 7))
+      : frequency === 'daily' ? 1 : 7
     const plannedDate = task.plannedDate && addCalendarDays(task.plannedDate, days)
     const dueDate = task.dueDate && addCalendarDays(task.dueDate, days)
-    return { plannedDate, dueDate, recurrence: { frequency, plannedDay: dayOfMonth(plannedDate), dueDay: dayOfMonth(dueDate) } }
+    return { plannedDate, dueDate, recurrence: { ...recurrence, plannedDay: dayOfMonth(plannedDate), dueDay: dayOfMonth(dueDate) } }
   }
   const offset = frequency === 'monthly' ? 1 : 12
   return {

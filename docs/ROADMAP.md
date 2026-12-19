@@ -9,7 +9,7 @@ Status 29. 10. 2026.: početni MVP i sva četiri proširenja sadržaja završeni
 - [x] Pripremiti sažetu projektnu dokumentaciju.
 - [x] Odobriti granicu početnog MVP-a i tehnički stack.
 - [x] Potvrditi računanje dana i ponašanje pri putovanju: uvijek Europe/Zagreb (29. 10.).
-- [ ] Završiti korisnički pregled ostalih početnih pravila; odredište kopija namjerno ostaje otvoreno.
+- [ ] Završiti korisnički pregled ostalih početnih pravila. Odredište kopija je privatni OneDrive.
 - [x] Potvrditi reprezentativni vizualni smjer.
 - [x] Odobriti početak implementacije.
 
@@ -85,20 +85,28 @@ Provjere se provode tijekom svake faze. Nema obveznih datuma ni potrebe za infra
 
 Unutar dogovorenog funkcionalnog opsega nema preostale planirane razvojne faze. Automatizirane provjere ne zamjenjuju posljednju korisničku provjeru novih tokova. Offline rad, podsjetnici, ponavljanja, privici i automatske kopije zahtijevaju zasebno definiran opseg.
 
-## Potencijalne nadogradnje za kasnije — 29. 10. 2026.
+## Razvoj nakon objave 17. 12. — implementacija 19. 12. 2026.
 
-Popis mogućnosti za budući dogovor, a ne odobrenje implementacije ili raspored razvoja. Korisnik je izričito izdvojio podsjetnike; ostale stavke su prijedlozi. Prioriteti se određuju prema svakodnevnom korištenju.
+Ponavljanje zadataka i tab Nadolazeće za 7 ili 30 dana objavljeni su 17. 12. Produkcijska migracija za nadogradnje u nastavku primijenjena je 19. 12.
 
-1. **Podsjetnici za zadatke** — pojedinačni push na mobitel s nazivom zadatka automatski prati rok tri dana unaprijed, na dan roka i prvi dan nakon isteka. Dodatni ručni termin ostaje dostupan. Zasebna odgoda iz obavijesti i centar obavijesti ostaju za moguću nadogradnju.
-2. **Ponavljajući zadaci** — 17. 12. 2026. uvedeni su dnevni, tjedni, mjesečni i godišnji zadaci. Dovršavanje stvara sljedeći primjerak redom, a prethodni ostaje u arhivi. Tab Nadolazeće prikazuje zadatke za idućih 7 ili 30 dana. Odabir više pojedinačnih dana u tjednu ostaje moguća nadogradnja.
-3. **Automatske sigurnosne kopije** — validirani izvoz na privatni OneDrive, zadržavanje verzija i vidljiva obavijest ako kopiranje ne uspije. Dogovoriti sigurno izvršavanje i pristup bez administratorskih tajni u frontendu.
-4. **Podsjetnik za ručni backup i probni oporavak** — dok kopiranje ostaje ručno, opcionalno podsjećanje na tjedni izvoz i tromjesečnu provjeru oporavka. Podsjetnik sam ne izrađuje kopiju.
-5. **Uvoz i oporavak kroz sučelje** — pregled i validacija kopije prije potvrde. Najprije definirati vraćanje u prazan prostor; spajanje s postojećim sadržajem i rješavanje duplikata zasebna su odluka.
-6. **Offline rad** — najprije očuvanje nacrta i jasan status spremanja, zatim prema potrebi unos bez mreže. Prije sinkronizacije offline izmjena definirati sukobe između uređaja.
-7. **Privici** — slike i dokumenti uz sadržaj, uz dogovor veličine, privatnog pristupa, prostora i uključivanja datoteka u backup.
-8. **Lakši prijenos iz Samsung Notesa** — istražiti dostupne izvoze i pripremiti pregled prije uvoza; ne pretpostavljati automatsku integraciju ni očuvanje svih formata.
+- [x] Brza odgoda za sutra ili sedam dana uz očuvanje roka i izvornog rasporeda.
+- [x] Datum i vrijeme dovršavanja te kronološka arhiva od najnovijeg zapisa po vrsti.
+- [x] Preskakanje termina sa zasebnom oznakom u arhivi.
+- [x] Tjedno kopiranje u odabranu sinkroniziranu mapu privatnog OneDrivea dok je aplikacija otvorena na laptopu.
+- [x] Centar primljenih obavijesti na uređaju i odgoda za 15 minuta.
+- [x] Tjedno ponavljanje odabranim danima.
+- [x] Provjera i uvoz kopije u prazan prostor kroz sučelje.
+- [x] Pregled i lokalni nacrti bez mreže, uz izričito spremanje nakon povratka veze.
+- [x] Provjera veličine konačnog izvoza, verzije pri brisanju kategorija i odjava push pretplate.
+- [x] Ispravci povratka u izbrisanu kategoriju, odbačenih nacrta, prazne pretrage, ponovnog pokušaja i prikaza datuma.
+- [x] Napraviti i provjeriti svježu kopiju te primijeniti produkcijsku migraciju uz usporedbu izvornih podataka.
+- [ ] Provjeriti stvarni primitak i odgodu obavijesti na Samsungu te udaljenu sinkronizaciju kopija.
 
-Sve nadogradnje trebaju zadržati brz unos, mobilni prioritet i jednostavnu navigaciju. Ovim zapisom nisu aktivirani podsjetnici, rasporedi ni nove usluge.
+### Izostavljeno na zahtjev korisnika
+
+- Podsjetnik za ručni izvoz i probni oporavak.
+- Privici uz sadržaj.
+- Prijenos iz Samsung Notesa.
 
 ## 6. Kategorije i mobilni QA — odobreno 30. 10. 2026.
 

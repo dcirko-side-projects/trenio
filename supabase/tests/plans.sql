@@ -18,7 +18,7 @@ begin
   update public.notes set title = 'Stale write' where id = plan and version = 1;
   get diagnostics affected = row_count;
   if affected <> 0 then raise exception 'Stale plan write was not rejected'; end if;
-  perform public.delete_category(category);
+  perform public.delete_category(category, (select version from public.categories where id = category));
   if not exists(select 1 from public.notes where id = plan and category_id is null and kind = 'plan' and version = 3 and pinned) then
     raise exception 'Category removal did not preserve plan';
   end if;

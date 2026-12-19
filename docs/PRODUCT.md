@@ -43,6 +43,15 @@ Izvan prve verzije ostaju AI asistent, timska suradnja, napredna analitika, gami
 
 Korisnik je 29. 10. zatražio bilježenje mogućih nadogradnji za kasnije i posebno izdvojio podsjetnike. Kandidati i pitanja za definiranje opsega nalaze se u odjeljku Potencijalne nadogradnje za kasnije u ROADMAP.md. Popis nije odobrenje implementacije.
 
+## Nadogradnja 19. 12. 2026.
+
+- Izbornik uz aktivni zadatak nudi odgodu do sutra ili za sedam dana od danas po Zagrebu. Odgoda zamjenjuje planirani dan u filtrima Pregleda. Izvorni datum, krajnji rok, podsjetnici i slijed ponavljanja ostaju isti. Dospjeli rok ostaje u Danas. Odgoda se može ukloniti, a promjena planiranog datuma je poništava.
+- Tjedni zadatak može imati više odabranih dana. Prvi primjerak zadržava zadane datume. Sljedeći počinje prvog odabranog dana nakon planiranog datuma ili roka ako planirani datum nedostaje. Pomak oba datuma je jednak.
+- Preskakanje arhivira taj primjerak kao Preskočeno bez označavanja izvornog checkboxa. Sljedeći primjerak nastaje po izvornom rasporedu. Vraćanje preskočenog zadatka ne pokreće novi niz. Arhiva unutar svake vrste prikazuje najnovije promjene arhiviranja prve.
+- Centar obavijesti u postavkama za push prikazuje do 50 zadnjih primljenih obavijesti na ovom uređaju. Radnja Odgodi 15 min otvara aplikaciju i sprema novi termin uz postojeći ručni podsjetnik. Dostupnost gumba u samoj obavijesti ovisi o uređaju. Odjava vrijedi za ovaj uređaj i isključuje njegovu pretplatu.
+- Više mogućnosti → Podaci i kopije omogućuje pregled i uvoz provjerene kopije u prazan prostor, odabir privatne mape za tjedno kopiranje i uključivanje rada bez mreže. Kopiranje se pokreće na laptopu s odabranom mapom. Starije datoteke ostaju sačuvane. OneDrive sinkronizira mapu zasebno.
+- Rad bez mreže uključuje se na privatnom uređaju dok postoji veza. Uz važeću sesiju dostupan je posljednji pregled i unos zadataka, bilješki, planova i ideja. Radnja Na uređaj čuva nacrt. Za prijenos nakon povratka mreže treba ga otvoriti i pritisnuti Spremi. Sukob verzije čuva lokalni nacrt. Odjava uklanja lokalne podatke, nacrte i odabir mape. Kopije na disku ostaju.
+
 ## Ponavljanje zadataka — 17. 12. 2026.
 
 Aktivnom zadatku s planiranim datumom, rokom ili oboma može se odabrati dnevno, tjedno, mjesečno ili godišnje ponavljanje. Ako su zadana oba datuma, rok mora biti na dan planiranja ili kasnije. Bez ponavljanja ostaje zadana opcija.
@@ -79,7 +88,7 @@ Pravila kategorija, kalendarskih dana i prikvačivanja ispod koriste se u probno
 - Ključni tokovi rade na mobitelu, laptopu i tipkovnicom.
 - Izvoz sadrži i arhivirane podatke; postupak oporavka provjeren je prije oslanjanja na aplikaciju.
 
-Oporavak iz JSON kopije priprema se lokalnim alatom i izvodi kroz SQL Editor, uz provjeru da je odredišni prostor prazan. Postojeći podaci ne brišu se ni prepisuju. Zadani način alata služi vježbi oporavka u privremenim tablicama. Uvoz kroz korisničko sučelje nije dio trenutačne implementacije.
+Oporavak iz JSON kopije priprema se lokalnim alatom i izvodi kroz SQL Editor, uz provjeru da je odredišni prostor prazan. Postojeći podaci ne brišu se ni prepisuju. Zadani način alata služi vježbi oporavka u privremenim tablicama. U lokalnoj nadogradnji od 19. 12. dostupan je i uvoz kroz sučelje.
 
 ## Ideje — nadogradnja 28. 10.
 
@@ -95,7 +104,7 @@ Pretraga je pomoćna radnja povećala, bez nove glavne navigacije. Pretražuje s
 
 Ideje, planovi i bilješke uvijek se nalaze u odabranoj kategoriji ili Bez kategorije. Danas prikazuje samo zadatke, a Trenutno samo prikvačene stavke. Ako spremljeni sadržaj nije vidljiv u trenutačnom Pregledu, potvrda spremanja navodi kategoriju i nudi Otvori kategoriju. Filtriranje, prikvačivanje i navigacija ostaju postojeći; greška spremanja ne prikazuje uspjeh ni novu poveznicu, a upozorenje o grešci naknadnog dohvata ima prednost pred potvrdom.
 
-Korisnik je 29. 10. prihvatio rutinu kopiranja na privatni OneDrive, u mapu Trenio / Sigurnosne kopije; fakultetski račun se ne koristi. Ručni izvoz radi se jednom tjedno i prije većeg brisanja ili reorganizacije. Čuva se 8 posljednjih tjednih kopija i po jedna mjesečna za posljednjih 6 mjeseci. Prva kopija se validira, a probni oporavak provjerava svaka 3 mjeseca. To je dogovorena ručna rutina; automatsko izvođenje, podsjetnici, automatsko brisanje i uvoz kroz UI nisu uvedeni.
+Korisnik je 29. 10. prihvatio rutinu kopiranja na privatni OneDrive, u mapu Trenio / Sigurnosne kopije; fakultetski račun se ne koristi. Ručni izvoz radi se jednom tjedno i prije većeg brisanja ili reorganizacije. Čuva se 8 posljednjih tjednih kopija i po jedna mjesečna za posljednjih 6 mjeseci. Prva kopija se validira, a probni oporavak provjerava svaka 3 mjeseca. Lokalna nadogradnja od 19. 12. dodaje opcionalno tjedno kopiranje i uvoz. Odabir verzija za brisanje ostaje ručan.
 
 ## Kategorije — odobrena nadogradnja 30. 10. 2026.
 

@@ -1,5 +1,6 @@
 import type { JSONContent } from '@tiptap/react'
 import type { Data, Note, Task } from './domain'
+import { archivedAt } from './domain.ts'
 import { nextDates } from './recurrence.ts'
 
 export function contentText(node: JSONContent): string {
@@ -28,15 +29,16 @@ export function changeNode(body: JSONContent, path: number[], change: (node: JSO
 
 function saveDemoTask(tasks: Task[], task: Task) {
   const saved = { ...task, version: task.version + 1 }
+  if (saved.completedAt) saved.skippedAt = null
   const rows = tasks.filter(row => row.id !== task.id)
-  if (task.completedAt && task.recurrence && tasks.some(row => row.id === task.id && !row.completedAt)) {
+  if (archivedAt(task) && task.recurrence && tasks.some(row => row.id === task.id && !archivedAt(row))) {
     const dates = nextDates(task)
     if (dates) {
-      rows.push({ ...task, ...dates, id: crypto.randomUUID(), completedAt: null, remindAt: null, version: 1 })
+      rows.push({ ...task, ...dates, id: crypto.randomUUID(), completedAt: null, skippedAt: null, deferredUntil: null, remindAt: null, snoozeAt: null, version: 1 })
       saved.recurrence = null
     }
   }
-  if (saved.completedAt) saved.remindAt = null
+  if (archivedAt(saved)) { saved.remindAt = null; saved.snoozeAt = null }
   return [...rows, saved]
 }
 

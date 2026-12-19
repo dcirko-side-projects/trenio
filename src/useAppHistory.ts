@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef } from 'react'
 
-// Only an opaque position goes into browser history. Screen state and drafts
+// Only an opaque position goes into browser history. Screen positions and record IDs
 // stay in memory and are discarded on reload or sign-out.
 export function useAppHistory<T>(state: T, route: string, restore: (state: T) => void, canLeave: () => boolean, enabled: boolean) {
   const history = useRef<{ token: string; index: number; entries: { state: T; route: string; scroll: number; focus: Element | null }[] } | null>(null)

@@ -9,7 +9,7 @@ export const configurationIncomplete = Boolean(url) !== Boolean(key)
 
 export class VersionConflict extends Error {}
 
-type TaskRow = { id: string; title: string; category_id: string | null; planned_date: string | null; due_date: string | null; repeat_frequency: NonNullable<Task['recurrence']>['frequency'] | null; repeat_planned_day: number | null; repeat_due_day: number | null; remind_at?: string | null; completed_at: string | null; pinned: boolean; version: number }
+type TaskRow = { repeat_weekdays?: number[] | null; skipped_at?: string | null; deferred_until?: string | null; snooze_at?: string | null; id: string; title: string; category_id: string | null; planned_date: string | null; due_date: string | null; repeat_frequency: NonNullable<Task['recurrence']>['frequency'] | null; repeat_planned_day: number | null; repeat_due_day: number | null; remind_at?: string | null; completed_at: string | null; pinned: boolean; version: number }
 type NoteRow = { kind: 'note' | 'plan' | 'idea'; id: string; title: string; category_id: string | null; body: JSONContent; archived_at: string | null; pinned: boolean; version: number }
 
 async function loadRows<T>(table: 'categories' | 'tasks' | 'notes'): Promise<T[]> {
@@ -35,7 +35,8 @@ export async function loadData(): Promise<Data> {
   return {
     categories: categories.map(row => ({ id: row.id, name: row.name, parentId: row.parent_id ?? null, icon: row.icon ?? 'folder', color: row.color ?? '#B4D6D3', sortOrder: row.sort_order ?? 0, version: row.version ?? 1 })),
     tasks: tasks.map(row => ({ id: row.id, title: row.title, categoryId: row.category_id,
-      recurrence: row.repeat_frequency ? { frequency: row.repeat_frequency, plannedDay: row.repeat_planned_day, dueDay: row.repeat_due_day } : null,
+      deferredUntil: row.deferred_until, skippedAt: row.skipped_at, snoozeAt: row.snooze_at,
+      recurrence: row.repeat_frequency ? { ...(row.repeat_weekdays ? { weekdays: row.repeat_weekdays } : {}), frequency: row.repeat_frequency, plannedDay: row.repeat_planned_day, dueDay: row.repeat_due_day } : null,
       plannedDate: row.planned_date, dueDate: row.due_date, remindAt: row.remind_at, completedAt: row.completed_at, pinned: row.pinned, version: row.version })),
     notes: notes.map(row => ({ kind: row.kind ?? 'note', id: row.id, title: row.title, categoryId: row.category_id,
       body: row.body, archivedAt: row.archived_at, pinned: row.pinned, version: row.version })),
@@ -47,6 +48,8 @@ export async function saveRecord(kind: 'task' | 'note', item: Task | Note, owner
   const common = { title: item.title.trim(), category_id: item.categoryId, pinned: item.pinned }
   const payload = 'plannedDate' in item
     ? { ...common, planned_date: item.plannedDate, due_date: item.dueDate,
+      deferred_until: item.deferredUntil ?? null, skipped_at: item.skippedAt ?? null,
+      repeat_weekdays: item.recurrence?.weekdays ?? null,
       repeat_frequency: item.recurrence?.frequency ?? null,
       repeat_planned_day: item.recurrence?.plannedDay ?? null, repeat_due_day: item.recurrence?.dueDay ?? null,
       completed_at: item.completedAt, remind_at: item.remindAt }
@@ -81,10 +84,23 @@ export async function saveCategory(category: Category, position: number) {
   if (error) throw new Error('Kategorija nije spremljena. Provjeri vezu, naziv i dopuštene dvije razine. Unos je sačuvan.')
 }
 
-export async function removeCategory(id: string) {
+export async function removeCategory(id: string, version: number) {
   if (!supabase) return
-  const { error } = await supabase.rpc('delete_category', { target_id: id })
+  const { error } = await supabase.rpc('delete_category', { target_id: id, expected_version: version })
+  if (error?.code === '40001') throw new VersionConflict('Kategorija je izmijenjena ili izbrisana. Osvježi prikaz prije brisanja.')
   if (error) throw new Error('Kategorija nije izbrisana. Sadržaj je sačuvan; pokušaj ponovno.')
+}
+
+export async function restoreBackup(snapshot: import('./backup').Backup) {
+  const { error } = await supabase!.rpc('restore_empty_backup', { snapshot })
+  if (error?.code === 'P0002') throw new Error('Uvoz je moguć samo u prazan prostor.')
+  if (error) throw new Error('Uvoz nije potvrđen. Provjeri vezu i osvježi podatke prije ponovnog pokušaja.')
+}
+
+export async function snoozeReminder(task: Task, until: string) {
+  const { data, error } = await supabase!.from('tasks').update({ snooze_at: until })
+    .eq('id', task.id).eq('version', task.version).is('completed_at', null).is('skipped_at', null).select('id').maybeSingle()
+  if (error || !data) throw new Error('Odgoda podsjetnika nije potvrđena. Osvježi podatke i pokušaj ponovno.')
 }
 
 export async function updatePushDevice(endpoint: string, device?: PushSubscriptionJSON, disable = false): Promise<boolean> {

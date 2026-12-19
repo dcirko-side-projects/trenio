@@ -36,6 +36,13 @@ Kontrasti: glavni tekst na pozadini 13,17:1, bijeli tekst glavnog gumba 14,35:1,
 
 ## Prikazi i interakcije
 
+Dopune 19. 12. 2026. u lokalnoj verziji
+
+- Izbornik s tri točke uz zadatak otvara odgodu, uklanjanje odgode i preskakanje termina. Obrazac tjednog zadatka nudi sedam gumba s označenim stanjem i pregled sljedećeg termina.
+- Arhiva prikazuje datum i stanje riječima Dovršeno ili Preskočeno. Planiranje i rok imaju vlastite oznake.
+- Više mogućnosti otvara Podaci i kopije. Rad bez mreže prikazuje status i lokalne nacrte iznad popisa. Push obavijesti sadrže centar primljenih obavijesti i odgodu.
+
+
 - Planovi se dodaju radnjom Novi plan i pojavljuju kao zasebna neprazna sekcija unutar kategorije, Trenutno ili Arhive. Koriste postojeći editor s oznakom Sadržaj plana i naredbom za pretvaranje retka u korak. Broj označenih/svih koraka i traka napretka prikazuju se samo kada koraci postoje. Nema nove stavke glavne navigacije.
 
 - Mobitel: donja navigacija Pregled / brzo dodavanje / Kategorije, s prostorom za safe area; arhiva je dostupna u zaglavlju i pomoćnom izborniku. Bilješka se uređuje preko cijelog zaslona, a obrazac ima pomicanje i radnje na vrhu.

@@ -30,6 +30,12 @@ begin
   perform public.finish_task_push(delivery.task_id, delivery.remind_at, delivery.attempt, 'sent', 'synthetic');
   if exists (select 1 from private.claim_task_push('2099-01-14 08:00Z')) then raise exception 'Overdue reminder repeated next day'; end if;
 
+  update public.tasks set snooze_at = '2099-01-14 08:15Z' where title = 'Three stages';
+  if exists(select from private.claim_task_push('2099-01-14 08:14Z')) then raise exception 'Early snooze'; end if;
+  select * into strict delivery from private.claim_task_push('2099-01-14 08:15Z');
+  if delivery.reminder_kind <> 'snooze' then raise exception 'Lost snooze'; end if;
+  perform public.finish_task_push(delivery.task_id, delivery.remind_at, delivery.attempt, 'sent', 'synthetic');
+  if exists(select from private.claim_task_push('2099-01-14 08:16Z')) then raise exception 'Duplicate snooze'; end if;
   update public.tasks set due_date = '2099-07-03' where title = 'Three stages';
   if exists (select 1 from private.claim_task_push('2099-06-30 06:59Z')) then raise exception 'Summer reminder sent early'; end if;
   select * into strict delivery from private.claim_task_push('2099-06-30 07:00Z');

@@ -19,7 +19,7 @@ describe('sigurnosna kopija', () => {
     expect(parseBackup(JSON.stringify(old)).notes[0].kind).toBe('note')
     const next = backup(); next.notes[0].kind = 'plan'
     const restored = parseBackup(JSON.stringify(next))
-    expect(restored.formatVersion).toBe(6)
+    expect(restored.formatVersion).toBe(7)
     expect(restored.notes[0].kind).toBe('plan')
     expect(recoverySql(restored)).toContain("restored.kind is distinct from row->>'kind'")
     const invalid = JSON.parse(JSON.stringify(next)); invalid.notes[0].kind = 'unknown'
@@ -57,7 +57,7 @@ describe('sigurnosna kopija', () => {
   })
   it('odbija oštećen JSON i nepodržanu verziju formata', () => {
     expect(() => parseBackup('{')).toThrow()
-    expect(() => parseBackup(JSON.stringify({ ...backup(), formatVersion: 7 }))).toThrow()
+    expect(() => parseBackup(JSON.stringify({ ...backup(), formatVersion: 8 }))).toThrow()
   })
   it('čuva izvorne dane ponavljanja i čita format 5 bez ponavljanja', () => {
     const next = backup()

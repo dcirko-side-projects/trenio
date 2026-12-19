@@ -40,6 +40,7 @@ export function PushDevice() {
         if (Notification.permission !== 'granted') throw new Error('Permission required')
         setSubscription(device)
         await updatePushDevice(device.endpoint, device.toJSON())
+        if ('caches' in window) await (await caches.open('trenio-inbox')).delete('/signed-out')
         setEnabled(true)
       }
     } catch {

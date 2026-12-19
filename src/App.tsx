@@ -2,34 +2,36 @@ import { lazy, Suspense, useCallback, useEffect, useEffectEvent, useRef, useStat
 import type { FormEvent } from 'react'
 import { Archive, ArrowLeft, ArrowUpRight, Bell, CalendarDays, Check, Download, FileText, Folder, LayoutList, Lightbulb, ListTodo, LogOut, MoreHorizontal, Pin, Plus, RefreshCw, Repeat2, Search, Trash2, X } from 'lucide-react'
 import type { Session } from '@supabase/supabase-js'
-import { VersionConflict, configurationIncomplete, createLinkedTask, deleteRecord, loadData, removeCategory, saveCategory, saveRecord, supabase } from './data'
-import { addCalendarDays, compareTaskDueDates, compareTodayTasks, createDemo, formatDay, isTodayTask, planProgress, taskGroup, todayInZagreb, upcomingDate } from './domain'
+import { VersionConflict, configurationIncomplete, createLinkedTask, deleteRecord, loadData, removeCategory, saveCategory, saveRecord, snoozeReminder, supabase } from './data'
+import { archivedAt, addCalendarDays, compareTaskDueDates, compareTodayTasks, createDemo, formatDay, isTodayTask, planProgress, taskGroup, todayInZagreb, upcomingDate } from './domain'
 import type { Category, Data, Note, Task, View } from './domain'
 import { useAppHistory } from './useAppHistory'
 import { CategoryTree } from './CategoryTree'
 import { CategoryIcon, iconLabels } from './CategoryIcon'
 import { categoryColors, categoryDisplayColor, categoryIcons, categoryPath, orderedCategories, promoteChildren, siblings, validateCategory } from './categories'
-import { createBackup } from './backup'
+import { backupFile } from './backup'
 import { changeNode, checklistItems, contentText, matchesSearch, syncDemo, unlinkTask } from './content'
 import { PushDevice, taskPushPublicKey } from './PushDevice'
 import { reminderInput, reminderInstant, validTaskId } from './reminders'
-import { dayOfMonth, frequencies, isFrequency, nextDates, recurrenceError } from './recurrence'
+import { dayOfMonth, frequencies, isFrequency, nextDates, recurrenceError, weekdayLabels } from './recurrence'
+import { clearDevice, type Draft } from './deviceStorage'
+import { useDevice } from './useDevice'
+import { StoragePanel } from './StoragePanel'
+import { clearNotifications, detachPush, notificationItems, pendingSnooze, type NotificationItem } from './notifications'
 
 const NoteEditor = lazy(() => import('./NoteEditor').then(module => ({ default: module.NoteEditor })))
-
-type Draft = { kind: 'task'; item: Task; reminderInput?: string } | { kind: 'note'; item: Note }
 const empty: Data = { categories: [], tasks: [], notes: [] }
 
 export function App() {
   const [session, setSession] = useState<Session | null>(null)
   const [authReady, setAuthReady] = useState(!supabase)
-  const [data, setData] = useState<Data>(() => supabase ? empty : createDemo(todayInZagreb()))
+  const [remoteData, setData] = useState<Data>(() => supabase ? empty : createDemo(todayInZagreb()))
   const [view, setView] = useState<View>('overview')
   const [query, setQuery] = useState('')
   const [includeArchived, setIncludeArchived] = useState(false)
   const [tab, setTab] = useState<'today' | 'pinned' | 'upcoming'>('today')
   const [horizon, setHorizon] = useState<7 | 30>(7)
-  const [categoryId, setCategoryId] = useState<string | null | undefined>()
+  const [selectedCategory, setCategoryId] = useState<string | null | undefined>()
   const [draft, setDraft] = useState<Draft | null>(null)
   const [taskFromPush, setTaskFromPush] = useState(() => new URLSearchParams(window.location.hash.slice(1)).get('task'))
   const [pushSettingsOpen, setPushSettingsOpen] = useState(false)
@@ -50,6 +52,14 @@ export function App() {
   const [expandedIds, setExpandedIds] = useState<string[]>([])
   const [categoryForm, setCategoryForm] = useState(false)
   const [online, setOnline] = useState(navigator.onLine)
+  const owner = session?.user.id
+  const device = useDevice(owner, remoteData, remoteData !== empty, online)
+  const data = remoteData === empty && !online && device.work ? device.work.snapshot : remoteData
+  const categoryId = selectedCategory && !data.categories.some(c => c.id === selectedCategory) ? undefined : selectedCategory
+  const localOnly = !online && !!device.work
+  const [storageOpen, setStorageOpen] = useState(false)
+  const [localId, setLocalId] = useState<string>()
+  const [inbox, setInbox] = useState<NotificationItem[]>([])
   const [newCategory, setNewCategory] = useState('')
   const [categoryParent, setCategoryParent] = useState<string | null>(null)
   const [categoryIcon, setCategoryIcon] = useState('folder')
@@ -65,6 +75,7 @@ export function App() {
   const pushSettingsHeading = useRef<HTMLHeadingElement>(null)
   const pageMenuTrigger = useRef<HTMLElement>(null)
   const savedDestinationAction = useRef<HTMLButtonElement>(null)
+  const [retry, setRetry] = useState<(() => Promise<void>) | null>(null)
   const pending = useRef(false)
   const request = useRef(0)
   const demo = !supabase
@@ -75,19 +86,16 @@ export function App() {
   const unsaved = dirty || categoryDirty
 
   const back = useAppHistory(
-    { view, tab, horizon, categoryId, query, includeArchived, expandedIds, draft, dirty, categoryForm,
-      newCategory, categoryParent, categoryIcon, categoryColor, categoryPosition, iconQuery, editingCategory, editingCategoryVersion, categoryBaseline },
+    { view, tab, horizon, categoryId, query, includeArchived, expandedIds, editingId, kind: draft?.kind },
     JSON.stringify([view, tab, categoryId === undefined ? 'all' : categoryId, draft?.item.id, categoryForm]),
     previous => {
-      setView(previous.view); setTab(previous.tab); setHorizon(previous.horizon); setCategoryId(previous.categoryId)
+      setView(previous.view); setTab(previous.tab); setHorizon(previous.horizon); setCategoryId(previous.categoryId && !data.categories.some(c => c.id === previous.categoryId) ? undefined : previous.categoryId)
       setQuery(previous.query); setIncludeArchived(previous.includeArchived); setExpandedIds(previous.expandedIds)
-      const saved = previous.draft
-      const item = saved && (saved.kind === 'task' ? data.tasks : data.notes).find(item => item.id === saved.item.id)
-      setDraft(saved ? item ? { ...saved, item } as Draft : saved.item.version === 0 ? saved : null : null)
-      setDirty(Boolean(saved && !item && saved.item.version === 0 && previous.dirty)); setError(''); setCategoryForm(previous.categoryForm)
-      setConflictId(null); setComparison(null); setCategoryBaseline(previous.categoryBaseline); setNewCategory(previous.newCategory); setCategoryParent(previous.categoryParent)
-      setCategoryIcon(previous.categoryIcon); setCategoryColor(previous.categoryColor); setCategoryPosition(previous.categoryPosition)
-      setIconQuery(previous.iconQuery); setEditingCategory(previous.editingCategory); setEditingCategoryVersion(previous.editingCategoryVersion)
+      // Reopen only an existing saved record, never an abandoned draft.
+      const item = (previous.kind === 'task' ? data.tasks : data.notes).find(row => row.id === previous.editingId)
+      setDraft(item ? { kind: previous.kind, item } as Draft : null)
+      setLocalId(undefined); setDirty(false); setError(''); setCategoryForm(false)
+      setConflictId(null); setComparison(null); setNewCategory(''); setIconQuery('')
     },
     () => !pending.current && (!unsaved || window.confirm('Odbaciti nespremljene promjene?')),
     authReady && (demo || Boolean(session)),
@@ -95,7 +103,7 @@ export function App() {
   function finishDraft() { setDirty(false); back(true) }
 
   const refresh = useCallback(async () => {
-    if (!supabase || !session) return
+    if (!supabase || !session || !navigator.onLine) return
     const current = ++request.current
     setLoading(true)
     try {
@@ -105,16 +113,30 @@ export function App() {
     finally { if (current === request.current) setLoading(false) }
   }, [session])
 
-  const openTaskFromPush = useEffectEvent((id: string) => {
+  async function delayReminder(task: Task, until = new Date(Date.now() + 900000).toISOString()) {
+    const saved = await run(async () => {
+      await snoozeReminder(task, until)
+      await reloadAfterChange()
+    }, async () => { await delayReminder(task) })
+    if (saved) setNotice(old => old || 'Podsjetnik je odgođen za 15 minuta.')
+    return saved
+  }
+  const openTaskFromPush = useEffectEvent(async (id: string) => {
     setTaskFromPush(null)
     if (window.location.hash === `#task=${id}`) {
       window.history.replaceState(window.history.state, '', window.location.pathname + window.location.search)
     }
-    if (draft?.item.id === id) return
     const task = data.tasks.find(row => row.id === id)
     if (!task) { setNotice('Zadatak iz podsjetnika više nije dostupan.'); return }
+    const later = await pendingSnooze(id).catch(() => undefined)
+    if (later) {
+      if (archivedAt(task) || await delayReminder(task, later.until)) await later.clear()
+      return
+    }
+    if (draft?.item.id === id) return
     if (unsaved && !window.confirm('Odbaciti nespremljene promjene i otvoriti zadatak iz podsjetnika?')) return
     pushSettingsDialog.current?.close()
+    setStorageOpen(false)
     setCategoryForm(false)
     setNotice('')
     openDraft({ kind: 'task', item: task })
@@ -135,6 +157,25 @@ export function App() {
     return () => navigator.serviceWorker.removeEventListener('message', handle)
   }, [session, refresh])
 
+  const signedOut = useEffectEvent(() => {
+    if (owner) void clearDevice(owner).catch(() => {})
+    void clearNotifications().catch(() => {})
+    device.reset()
+    setRetry(null)
+    setLocalId(undefined); setStorageOpen(false); setInbox([]); setCategoryForm(false)
+    setQuery(''); setNewCategory(''); setCategoryId(undefined); setView('overview'); setTab('today')
+    setNotice(''); setSavedDestination(null); setError('')
+  })
+  async function signOut() {
+    if (!supabase || !owner) return
+    if (device.work?.drafts.length && !window.confirm('Odjava briše lokalne nacrte koji još nisu spremljeni na poslužitelju. Nastaviti?')) return
+    await run(async () => {
+      if (taskPushPublicKey) await detachPush()
+      const { error } = await supabase!.auth.signOut({ scope: 'local' })
+      if (error) throw new Error('Odjava nije uspjela. Ponovno provjeri push postavke na ovom uređaju.')
+    }, signOut)
+  }
+
   useEffect(() => {
     if (!supabase) return
     let active = true
@@ -144,6 +185,7 @@ export function App() {
       if (error) setError('Prijavu nije moguće provjeriti. Pokušaj ponovno.')
     })
     const { data: listener } = supabase.auth.onAuthStateChange((_event, next) => {
+      if (_event === 'SIGNED_OUT') signedOut()
       setSession(next); setAuthReady(true)
       if (!next) { setReadError(''); setConflictId(null); setComparison(null); request.current++; setData(empty); setDraft(null); setDirty(false); setLoading(false); setPushSettingsOpen(false) }
     })
@@ -186,6 +228,7 @@ export function App() {
   }, [categoryForm])
   useEffect(() => {
     if (!pushSettingsOpen || !pushSettingsDialog.current) return
+    void notificationItems().then(setInbox).catch(() => setInbox([]))
     if (!pushSettingsDialog.current.open) pushSettingsDialog.current.showModal()
     pushSettingsHeading.current?.focus({ preventScroll: true })
   }, [pushSettingsOpen])
@@ -196,7 +239,7 @@ export function App() {
     if (!dialog.current?.open && !categoryDialog.current?.open) pageTitle.current?.focus({ preventScroll: true })
   }, [view, categoryId])
 
-  function openDraft(next: Draft) { setConflictId(null); setComparison(null); setError(''); setDirty(false); setDraft(structuredClone(next)) }
+  function openDraft(next: Draft, savedId?: string) { setLocalId(savedId); setConflictId(null); setComparison(null); setError(''); setDirty(false); setDraft(structuredClone(next)) }
   function closeDraft() {
     if (pending.current) return
     if (dirty && !window.confirm('Odbaciti nespremljene promjene?')) return
@@ -215,12 +258,14 @@ export function App() {
     setDraft(current => current ? { ...current, item: { ...current.item, ...patch } } as Draft : null)
   }
 
-  async function run(action: () => Promise<void>) {
+  async function run(action: () => Promise<void>, repeat?: () => Promise<void>) {
     if (pending.current) return false
+    setRetry(null)
     request.current++
     setLoading(false)
     pending.current = true; setBusy(true); setError(''); setNotice(''); setSavedDestination(null)
     try { await action(); return true } catch (err) {
+      setRetry(() => err instanceof VersionConflict ? null : repeat ?? null)
       if (err instanceof VersionConflict && draft) { setConflictId(draft.item.id); setComparison(null) }
       setError(message(err))
       return false
@@ -228,8 +273,13 @@ export function App() {
     finally { pending.current = false; setBusy(false) }
   }
   async function reloadAfterChange() {
-    try { setData(await loadData()) }
-    catch { setNotice('Promjena je spremljena, ali prikaz nije osvježen. Osvježi podatke prije sljedeće izmjene.') }
+    const current = ++request.current
+    try {
+      const updated = await loadData()
+      if (current === request.current) { setData(updated); setReadError('') }
+    } catch {
+      if (current === request.current) setNotice('Promjena je spremljena, ali prikaz nije osvježen. Osvježi podatke prije sljedeće izmjene.')
+    }
   }
   async function persist(kind: 'task' | 'note', item: Task | Note) {
     if ('plannedDate' in item) {
@@ -246,13 +296,40 @@ export function App() {
   }
   async function toggleTask(task: Task) {
     const now = new Date()
-    const saved = await run(() => persist('task', { ...task, completedAt: task.completedAt ? null : now.toISOString() }))
+    const saved = await run(() => persist('task', { ...task, skippedAt: null, completedAt: archivedAt(task) ? null : now.toISOString() }), () => toggleTask(task))
     const next = nextDates(task)
     if (saved && next) setNotice(current => current || `Dovršeno. Sljedeći zadatak je za ${rangeLabel(next)}`)
   }
+  async function quickChange(task: Task, action: 'skip' | 'pin' | 'tomorrow' | 'week' | 'reset') {
+    const next = nextDates(task)
+    if (action === 'skip' && (!next || !window.confirm(`Preskočiti termin bez dovršavanja? Sljedeći termin je ${rangeLabel(next)}`))) return
+    const changes = action === 'skip' ? { skippedAt: new Date().toISOString() }
+      : action === 'pin' ? { pinned: !task.pinned }
+      : { deferredUntil: action === 'reset' ? null : addCalendarDays(todayInZagreb(), action === 'week' ? 7 : 1) }
+    const ok = await run(() => persist('task', { ...task, ...changes }), () => quickChange(task, action))
+    if (ok && action !== 'pin') setNotice(old => old || (action === 'skip' ? `Preskočeno. Sljedeći termin je ${rangeLabel(next!)}`
+      : changes.deferredUntil ? `Odgođeno do ${formatDay(changes.deferredUntil)}. Rok i raspored ostaju isti.` : 'Odgoda je uklonjena.'))
+  }
+  async function keepLocal() {
+    if (!draft || !device.work) return
+    const saved = await run(() => device.changeDraft(localId ?? crypto.randomUUID(), draft))
+    if (saved) { finishDraft(); setNotice('Nacrt je na uređaju. Nakon povezivanja otvori ga i spremi za sinkronizaciju.') }
+  }
+
+  async function removeLocal() {
+    if (!localId) return
+    try { await device.changeDraft(localId) }
+    catch { setNotice('Promjena je spremljena, ali lokalni nacrt nije uklonjen.') }
+  }
+
   async function submitDraft(event: FormEvent) {
     event.preventDefault()
     if (!draft || !draft.item.title.trim()) return
+    if (draft.item.categoryId && !data.categories.some(row => row.id === draft.item.categoryId)) {
+      setError('Izvorna kategorija je izbrisana. Odaberi drugu kategoriju ili Bez kategorije.')
+      return
+    }
+    if (!online && device.work) return keepLocal()
     const saved = await run(() => {
       if (draft.kind === 'task' && draft.reminderInput !== undefined) {
         const remindAt = draft.reminderInput === reminderInput(draft.item.remindAt)
@@ -265,10 +342,11 @@ export function App() {
       return persist(draft.kind, { ...draft.item, title: draft.item.title.trim() })
     })
     if (saved) {
+      await removeLocal()
       finishDraft()
       const hidden = draft.kind === 'note'
         ? !draft.item.archivedAt && (tab !== 'pinned' || !draft.item.pinned)
-        : !draft.item.completedAt && !visibleInOverview(draft.item)
+        : !archivedAt(draft.item) && !visibleInOverview(draft.item)
       const destination = view === 'overview' && hidden
         ? { categoryId: draft.item.categoryId, name: categoryName(draft.item.categoryId) } : null
       setSavedDestination(destination)
@@ -282,6 +360,7 @@ export function App() {
     const taskId = crypto.randomUUID()
     await run(async () => {
       await createLinkedTask(note, path, taskId)
+      await removeLocal()
       if (demo) {
         const step = checklistItems(note.body).find(item => JSON.stringify(item.path) === JSON.stringify(path))!
         const body = changeNode(note.body, path, node => { node.attrs = { ...node.attrs, taskId } })
@@ -309,7 +388,7 @@ export function App() {
   async function convertIdea() {
     if (draft?.kind !== 'note' || draft.item.kind !== 'idea' || !draft.item.title.trim() || draft.item.version === 0) return
     const saved = await run(() => persist('note', { ...draft.item, title: draft.item.title.trim(), kind: 'plan' }))
-    if (saved) { finishDraft(); setNotice(current => current || 'Ideja je pretvorena u plan.') }
+    if (saved) { await removeLocal(); finishDraft(); setNotice(current => current || 'Ideja je pretvorena u plan.') }
   }
   async function removeDraft() {
     if (!draft || !window.confirm('Trajno izbrisati ovu stavku?')) return
@@ -321,7 +400,7 @@ export function App() {
         setData(state => ({ ...state, [collection]: state[collection].filter(item => item.id !== current.item.id), ...(current.kind === 'task' ? { notes: state.notes.map(note => { const body = unlinkTask(note.body, current.item.id); return body === note.body ? note : { ...note, body, version: note.version + 1 } }) } : {}) }))
       } else await reloadAfterChange()
     })
-    if (saved) { finishDraft(); setNotice(current => current || 'Stavka je izbrisana.') }
+    if (saved) { await removeLocal(); finishDraft(); setNotice(current => current || 'Stavka je izbrisana.') }
   }
   function navigate(next: View) { if (next === 'categories') setExpandedIds([]); if (next === 'search') { setQuery(''); setIncludeArchived(false) } setView(next); setCategoryId(undefined); setError(''); setNotice(''); setSavedDestination(null) }
   function openCategoryForm(category?: Category, parentId: string | null = null) {
@@ -336,8 +415,10 @@ export function App() {
   async function deleteCategory() {
     if (!categoryId || !window.confirm('Izbrisati kategoriju? Sadržaj ove kategorije ostat će u Bez kategorije. Podkategorije postaju samostalne kategorije i čuvaju svoj sadržaj.')) return
     const id = categoryId
+    const category = data.categories.find(row => row.id === id)
+    if (!category) return
     await run(async () => {
-      await removeCategory(id)
+      await removeCategory(id, category.version ?? 1)
       if (demo) setData(current => ({
         categories: promoteChildren(current.categories, id),
         tasks: current.tasks.map(task => task.categoryId === id ? { ...task, categoryId: null, version: task.version + 1 } : task),
@@ -345,17 +426,17 @@ export function App() {
       }))
       else await reloadAfterChange()
       setCategoryId(undefined)
-    })
+    }, deleteCategory)
   }
   async function exportData() {
     await run(async () => {
       const snapshot = demo ? data : await loadData()
-      const payload = createBackup(snapshot, demo)
-      const url = URL.createObjectURL(new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' }))
+      const payload = backupFile(snapshot, demo)
+      const url = URL.createObjectURL(new Blob([payload], { type: 'application/json' }))
       const anchor = document.createElement('a'); anchor.href = url; anchor.download = `trenio-${today}.json`; anchor.click()
       window.setTimeout(() => URL.revokeObjectURL(url), 1000)
       setNotice('Izvoz je pripremljen za preuzimanje.')
-    })
+    }, exportData)
   }
 
   const categoryName = (id: string | null) => categoryPath(data.categories, id)
@@ -363,10 +444,11 @@ export function App() {
     if (tab === 'upcoming') return Boolean(upcomingDate(task, today, until))
     return tab === 'today' ? isTodayTask(task, today) : task.pinned
   }
+  const matchingCategories = view === 'search' && query.trim() ? data.categories.filter(category => matchesSearch(query, categoryPath(data.categories, category.id))) : []
   const tasks = data.tasks.filter(task => {
-    if (view === 'search') return (includeArchived || !task.completedAt) && matchesSearch(query, task.title, categoryName(task.categoryId))
-    if (view === 'archive') return Boolean(task.completedAt)
-    if (task.completedAt) return false
+    if (view === 'search') return (includeArchived || !archivedAt(task)) && matchesSearch(query, task.title, categoryName(task.categoryId))
+    if (view === 'archive') return Boolean(archivedAt(task))
+    if (archivedAt(task)) return false
     if (view === 'categories') return categoryId !== undefined && task.categoryId === categoryId
     return visibleInOverview(task)
   })
@@ -379,14 +461,17 @@ export function App() {
   })
   if (view === 'overview' && tab === 'today') tasks.sort(compareTodayTasks)
   else if (upcoming) tasks.sort((a, b) => upcomingDate(a, today, until)!.localeCompare(upcomingDate(b, today, until)!) || compareTodayTasks(a, b))
-  else if (view === 'search') {
+  else if (view === 'archive') {
+    tasks.sort((a, b) => Date.parse(archivedAt(b)!) - Date.parse(archivedAt(a)!))
+    notes.sort((a, b) => Date.parse(b.archivedAt!) - Date.parse(a.archivedAt!))
+  } else if (view === 'search') {
     const exact = (title: string) => Number(title.trim().localeCompare(query.trim(), 'hr', { sensitivity: 'base' }) === 0)
     const byTitle = (a: { title: string }, b: { title: string }) => exact(b.title) - exact(a.title) || a.title.localeCompare(b.title, 'hr')
     const byMatch = query.trim() ? byTitle : () => 0
-    tasks.sort((a, b) => Number(Boolean(a.completedAt)) - Number(Boolean(b.completedAt)) ||
-      (a.completedAt ? 0 : compareTaskDueDates(a, b)) || byMatch(a, b))
+    tasks.sort((a, b) => Number(Boolean(archivedAt(a))) - Number(Boolean(archivedAt(b))) ||
+      (archivedAt(a) ? 0 : compareTaskDueDates(a, b)) || byMatch(a, b))
     if (query.trim()) notes.sort(byTitle)
-  } else if (view !== 'archive') tasks.sort(compareTaskDueDates)
+  } else tasks.sort(compareTaskDueDates)
   const sourceNote = draft?.kind === 'task' ? data.notes.find(note => checklistItems(note.body).some(step => step.node.attrs?.taskId === draft.item.id)) : undefined
   const hasCategory = view === 'categories' && categoryId !== undefined
   const title = view === 'search' ? 'Pretraga' : view === 'overview' ? upcoming ? 'Nadolazeće obveze' : 'Tvoj prostor za danas.' : view === 'archive' ? 'Arhiva' : hasCategory ? categoryName(categoryId!) : 'Kategorije'
@@ -410,10 +495,10 @@ export function App() {
     <div className="workspace">
       <header className="mobile-header"><span className="brand">trenio<span>.</span></span><button className="icon-button" aria-label="Otvori arhivu" onClick={() => navigate('archive')}><Archive size={21} /></button></header>
       {demo && <div className="demo-banner">Probni prikaz <span>Podaci se ne spremaju. Osvježavanje vraća primjere.</span></div>}
-      {!online && !demo && !draft && !categoryForm && <OfflineNotice />}
+      {!online && !demo && !draft && !categoryForm && <OfflineNotice local={localOnly} />}
       <main id="main" className="main-content">
         <div className="page-heading">
-          <div><p className="eyebrow">{view === 'overview' ? new Intl.DateTimeFormat('hr', { dateStyle: 'full', timeZone: 'Europe/Zagreb' }).format(new Date()) : 'TVOJ PROSTOR'}</p><h1 ref={pageTitle} tabIndex={-1}>{title}</h1><p className="subtitle">{upcoming ? 'Planirani zadaci i rokovi od sutra.' : view === 'overview' ? 'Ono što je važno, na jednom mjestu.' : view === 'archive' ? 'Dovršeno i sačuvano. Vrati kad zatreba.' : 'Organiziraj na svoj način.'}</p></div>
+          <div><p className="eyebrow">{view === 'overview' ? new Intl.DateTimeFormat('hr', { dateStyle: 'full', timeZone: 'Europe/Zagreb' }).format(new Date()) : 'TVOJ PROSTOR'}</p><h1 ref={pageTitle} tabIndex={-1}>{title}</h1><p className="subtitle">{upcoming ? 'Planirani zadaci i rokovi od sutra.' : view === 'overview' ? 'Ono što je važno, na jednom mjestu.' : view === 'archive' ? 'Najnovije na vrhu svake skupine.' : 'Organiziraj na svoj način.'}</p></div>
           <button className="icon-button" aria-label="Otvori pretragu" onClick={() => navigate('search')}><Search size={21} /></button>
           <details className="page-menu" onClick={event => { if (event.target instanceof Element && event.target.closest('button')) event.currentTarget.open = false }}>
             <summary ref={pageMenuTrigger} aria-label="Više mogućnosti"><MoreHorizontal size={22} /></summary>
@@ -423,16 +508,28 @@ export function App() {
               {!demo && <>
                 {taskPushPublicKey && <button onClick={() => setPushSettingsOpen(true)}><Bell size={17} />Push obavijesti</button>}
                 <button onClick={() => void refresh()} disabled={busy || loading}><RefreshCw size={17} />Osvježi</button>
-                <button onClick={() => void supabase?.auth.signOut().then(({ error }) => { if (error) setError('Odjava nije uspjela.') })}><LogOut size={17} />Odjava</button>
+                <button disabled={busy || data === empty} onClick={() => setStorageOpen(true)}><Folder size={17} />Podaci i kopije</button>
+                <button disabled={busy} onClick={() => void signOut()}><LogOut size={17} />Odjava</button>
               </>}
             </div>
           </details>
         </div>
+        {device.warning && <p className="error" role="alert">{device.warning}</p>}
+        {device.work && device.work.drafts.length > 0 && <section className="local-drafts" aria-label="Lokalni nacrti">
+          <h2>Na uređaju · {device.work.drafts.length}</h2>
+          <p className="quiet">{online ? 'Otvori nacrt i spremi ga za sinkronizaciju.' : 'Nacrti čekaju vezu.'}</p>
+          {device.work.drafts.map(row => <div key={row.localId}>
+            <button className="text-button" disabled={busy} onClick={() => openDraft(row, row.localId)}>{row.item.title || 'Nacrt bez naslova'}</button>
+            <button className="icon-button" disabled={busy} aria-label={`Odbaci nacrt: ${row.item.title}`} onClick={() => {
+              if (window.confirm('Odbaciti lokalni nacrt?')) void run(() => device.changeDraft(row.localId))
+            }}><Trash2 size={17} /></button>
+          </div>)}
+        </section>}
         {readError && !draft && !categoryForm && <div className="error" role="alert">{readError}<button onClick={() => void refresh()}>Osvježi podatke</button></div>}
-        {error && !draft && !categoryForm && <div className="error" role="alert">{error}<button onClick={() => void refresh()}>Pokušaj ponovno</button></div>}
+        {error && !draft && !categoryForm && <div className="error" role="alert">{error}{retry ? <button onClick={() => void retry()}>Pokušaj ponovno</button> : <button onClick={() => { setError(''); void refresh() }}>Osvježi podatke</button>}</div>}
         {notice && <div className="notice"><p role="status">{notice}</p>{savedDestination && <button ref={savedDestinationAction} className="text-button" onClick={() => { const destination = savedDestination; navigate('categories'); setCategoryId(destination.categoryId) }}><Folder size={17} />Otvori kategoriju: {savedDestination.name}<ArrowUpRight size={16} /></button>}</div>}
         {loading && <p className="quiet" role="status">Učitavanje podataka…</p>}
-        {view === 'search' && <section className="search-controls" aria-label="Pretraga sadržaja"><label htmlFor="search-query">Pretraži sadržaj</label><input id="search-query" type="search" maxLength={300} placeholder="Naziv, tekst ili kategorija" value={query} onChange={event => setQuery(event.target.value)} /><label className="check-field"><input type="checkbox" checked={includeArchived} onChange={event => setIncludeArchived(event.target.checked)} />Uključi arhivu</label><p className="quiet" role="status">{tasks.length + notes.length} rezultata sadržaja · {includeArchived ? 'uključena arhiva' : 'bez arhive'}</p>{data.categories.filter(category => query.trim() && matchesSearch(query, category.name)).map(category => <button key={category.id} className="text-button" onClick={() => { setView('categories'); setCategoryId(category.id) }}><CategoryIcon category={category} size={17} />Otvori kategoriju: {categoryPath(data.categories, category.id)}</button>)}</section>}
+        {view === 'search' && <section className="search-controls" aria-label="Pretraga sadržaja"><label htmlFor="search-query">Pretraži sadržaj</label><input id="search-query" type="search" maxLength={300} placeholder="Naziv, tekst ili kategorija" value={query} onChange={event => setQuery(event.target.value)} /><label className="check-field"><input type="checkbox" checked={includeArchived} onChange={event => setIncludeArchived(event.target.checked)} />Uključi arhivu</label><p className="quiet" role="status">{tasks.length + notes.length} rezultata sadržaja{matchingCategories.length > 0 && ` · Kategorije (${matchingCategories.length})`} · {includeArchived ? 'uključena arhiva' : 'bez arhive'}</p>{matchingCategories.map(category => <button key={category.id} className="text-button" onClick={() => { setView('categories'); setCategoryId(category.id) }}><CategoryIcon category={category} size={17} />Otvori kategoriju: {categoryPath(data.categories, category.id)}</button>)}</section>}
         {view === 'overview' && <div className="tabs" role="group" aria-label="Pregled">
           <button aria-pressed={tab === 'today'} onClick={() => setTab('today')}>Danas</button>
           <button aria-pressed={tab === 'pinned'} onClick={() => setTab('pinned')}>Trenutno</button>
@@ -448,34 +545,41 @@ export function App() {
         {hasCategory && categoryId && !data.categories.find(row => row.id === categoryId)?.parentId && <section className="subcategory-nav" aria-label="Podkategorije">{siblings(data.categories, categoryId).map(category => <button className="text-button" key={category.id} onClick={() => setCategoryId(category.id)}><CategoryIcon category={category} />{category.name}</button>)}<button className="text-button" disabled={busy} onClick={() => openCategoryForm(undefined, categoryId)}><Plus size={17} />Nova podkategorija</button></section>}
         {view === 'categories' && !hasCategory ? <CategoryTree data={data} expandedIds={expandedIds} onExpandedChange={setExpandedIds} onOpen={setCategoryId} onAdd={() => openCategoryForm()} /> : <>
           <section aria-label="Zadaci" className="content-section task-list">
-            {tasks.length > 0 && <SectionHeading kind="task" label={view === 'archive' ? 'Dovršeni zadaci' : 'Zadaci'} count={tasks.length} />}
+            {tasks.length > 0 && <SectionHeading kind="task" label={view === 'archive' ? tasks.some(t => t.skippedAt) ? 'Arhivirani zadaci' : 'Dovršeni zadaci' : 'Zadaci'} count={tasks.length} />}
             {tasks.map(task => <div className="task-row" key={task.id}>
-              <button disabled={busy} className={task.completedAt ? 'task-check checked' : 'task-check'} aria-label={`${task.completedAt ? 'Vrati zadatak' : 'Dovrši zadatak'}: ${task.title}`} onClick={() => void toggleTask(task)}>{task.completedAt && <Check size={15} />}</button>
+              <button disabled={busy || localOnly} className={archivedAt(task) ? 'task-check checked' : 'task-check'} aria-label={`${archivedAt(task) ? 'Vrati zadatak' : 'Dovrši zadatak'}: ${task.title}`} onClick={() => void toggleTask(task)}>{task.skippedAt ? '–' : task.completedAt && <Check size={15} />}</button>
               <button className="task-content" onClick={() => openDraft({ kind: 'task', item: task })}>
                 <span>{task.title}</span>
                 <small>
                   <span><CategoryIcon category={data.categories.find(row => row.id === task.categoryId)} size={12} />{categoryName(task.categoryId)}</span>
-                  {view === 'search' && task.completedAt && <span>Arhivirano</span>}
-                  {task.recurrence && <span><Repeat2 size={12} aria-hidden="true" />{frequencies[task.recurrence.frequency]}</span>}
-                  {task.plannedDate && (upcoming ? task.plannedDate > today && task.plannedDate !== task.dueDate : !task.dueDate && (task.completedAt || task.recurrence)) && <span><CalendarDays size={12} />Planirano {formatDay(task.plannedDate)}</span>}
-                  {task.dueDate && <span className={task.dueDate < today && !task.completedAt ? 'overdue' : ''}><CalendarDays size={12} />Rok {formatDay(task.dueDate)}</span>}
+                  {view === 'search' && archivedAt(task) && <span>Arhivirano</span>}
+                  {archivedAt(task) && <span>{task.skippedAt ? 'Preskočeno' : 'Dovršeno'} {new Date(archivedAt(task)!).toLocaleString('hr', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Europe/Zagreb' })}</span>}
+                  {task.recurrence && <span><Repeat2 size={12} aria-hidden="true" />{task.recurrence.weekdays?.map(day => weekdayLabels[day - 1]).join(', ') ?? frequencies[task.recurrence.frequency]}</span>}
+                  {task.deferredUntil && <span>Odgođeno do {formatDay(task.deferredUntil)}</span>}
+                  {task.plannedDate && <span><CalendarDays size={12} />Planirano {formatDay(task.plannedDate)}</span>}
+                  {task.dueDate && <span className={task.dueDate < today && !archivedAt(task) ? 'overdue' : ''}><CalendarDays size={12} />Rok {formatDay(task.dueDate)}</span>}
                   {view === 'overview' && tab === 'today' && !task.dueDate && <span>{taskGroup(task, today)}</span>}
                 </small>
               </button>
-              <button disabled={busy} className={task.pinned ? 'icon-button pin-button pinned' : 'icon-button pin-button'} aria-label={`${task.pinned ? 'Ukloni iz Trenutno' : 'Prikvači u Trenutno'}: ${task.title}`} aria-pressed={task.pinned} onClick={() => void run(() => persist('task', { ...task, pinned: !task.pinned }))}><Pin size={16} /></button>
+              {!archivedAt(task) && <TaskActions task={task} disabled={busy || localOnly} onAction={action => void quickChange(task, action)} />}
+              <button disabled={busy || localOnly} className={task.pinned ? 'icon-button pin-button pinned' : 'icon-button pin-button'} aria-label={`${task.pinned ? 'Ukloni iz Trenutno' : 'Prikvači u Trenutno'}: ${task.title}`} aria-pressed={task.pinned} onClick={() => void quickChange(task, 'pin')}><Pin size={16} /></button>
             </div>)}
           </section>
           {(view === 'overview' && tab === 'pinned' ? ['note', 'idea', 'plan'] as const : ['plan', 'idea', 'note'] as const).map(kind => {
             const items = notes.filter(note => note.kind === kind)
             const label = kind === 'plan' ? 'Planovi' : kind === 'idea' ? 'Ideje' : 'Bilješke'
-            return items.length > 0 && <section className={`content-section notes-list content-${kind}`} aria-label={label} key={kind}><SectionHeading kind={kind} label={label} count={items.length} />{items.map(note => <button className="note-row" key={note.id} onClick={() => openDraft({ kind: 'note', item: note })}>{kind === 'plan' ? <ListTodo size={21} /> : kind === 'idea' ? <Lightbulb size={21} /> : <FileText size={21} />}<span>{note.title}<small><CategoryIcon category={data.categories.find(row => row.id === note.categoryId)} size={12} /> {categoryName(note.categoryId)}{view === 'search' && note.archivedAt ? ' · Arhivirano' : ''}</small>{kind === 'plan' && <PlanProgress body={note.body} />}</span><ArrowUpRight size={17} /></button>)}</section>
+            return items.length > 0 && <section className={`content-section notes-list content-${kind}`} aria-label={label} key={kind}><SectionHeading kind={kind} label={label} count={items.length} />{items.map(note => <button className="note-row" key={note.id} onClick={() => openDraft({ kind: 'note', item: note })}>{kind === 'plan' ? <ListTodo size={21} /> : kind === 'idea' ? <Lightbulb size={21} /> : <FileText size={21} />}<span>{note.title}<small><CategoryIcon category={data.categories.find(row => row.id === note.categoryId)} size={12} /> {categoryName(note.categoryId)}{note.archivedAt ? ' · Arhivirano ' + new Date(note.archivedAt).toLocaleDateString('hr', {timeZone:'Europe/Zagreb'}) : ''}</small>{kind === 'plan' && <PlanProgress body={note.body} />}</span><ArrowUpRight size={17} /></button>)}</section>
           })}
-          {!tasks.length && !notes.length && !loading && <div className="empty-state"><Check size={28} /><h2>{view === 'search' ? 'Nema rezultata.' : view === 'archive' ? 'Ovdje čuvamo dovršeno.' : upcoming ? `Nema zadataka u sljedećih ${horizon} dana.` : tab === 'pinned' && view === 'overview' ? 'Važno ti je? Prikvači.' : 'Prostor za ono što slijedi.'}</h2><p>{view === 'search' ? 'Pokušaj s drugim pojmom ili uključi arhivu.' : view === 'archive' ? 'Dovršeni zadaci i arhivirani sadržaj pojavit će se ovdje.' : upcoming ? 'Ovdje se prikazuju zadaci s planiranim datumom ili rokom od sutra.' : tab === 'pinned' && view === 'overview' ? 'Prikvači sadržaj pri uređivanju. Ostale ideje, planove i bilješke pronađi u Kategorijama ili pretragom.' : view === 'categories' ? 'Dodaj zadatak, ideju, plan ili bilješku u ovu kategoriju.' : 'Dodaj zadatak za danas. Ideje, planove i bilješke pronađi u Kategorijama ili pretragom.'}</p></div>}
+          {!tasks.length && !notes.length && !matchingCategories.length && !loading && <div className="empty-state"><Check size={28} /><h2>{view === 'search' ? 'Nema rezultata.' : view === 'archive' ? 'Ovdje čuvamo dovršeno.' : upcoming ? `Nema zadataka u sljedećih ${horizon} dana.` : tab === 'pinned' && view === 'overview' ? 'Važno ti je? Prikvači.' : 'Prostor za ono što slijedi.'}</h2><p>{view === 'search' ? 'Pokušaj s drugim pojmom ili uključi arhivu.' : view === 'archive' ? 'Dovršeni zadaci i arhivirani sadržaj pojavit će se ovdje.' : upcoming ? 'Ovdje se prikazuju zadaci s planiranim datumom ili rokom od sutra.' : tab === 'pinned' && view === 'overview' ? 'Prikvači sadržaj pri uređivanju. Ostale ideje, planove i bilješke pronađi u Kategorijama ili pretragom.' : view === 'categories' ? 'Dodaj zadatak, ideju, plan ili bilješku u ovu kategoriju.' : 'Dodaj zadatak za danas. Ideje, planove i bilješke pronađi u Kategorijama ili pretragom.'}</p></div>}
           {view !== 'archive' && view !== 'search' && <div className="add-actions" role="group" aria-label="Dodaj sadržaj"><p className="add-label">Dodaj u svoj prostor</p><button className="inline-add add-primary" onClick={newTask}><Plus size={18} />Dodaj zadatak</button><button className="inline-add" onClick={() => newNote()}><FileText size={17} />Nova bilješka</button><button className="inline-add" onClick={() => newNote('plan')}><ListTodo size={17} />Novi plan</button><button className="inline-add" onClick={() => newNote('idea')}><Lightbulb size={17} />Nova ideja</button></div>}
         </>}
       </main>
     </div>
     <nav className="bottom-nav" aria-label="Mobilna navigacija"><button aria-current={view === 'overview' ? 'page' : undefined} onClick={() => navigate('overview')}><LayoutList size={22} /><span>Pregled</span></button><button className="add-button" aria-label="Brzo dodaj zadatak" onClick={newTask}><Plus size={25} /></button><button aria-current={view === 'categories' ? 'page' : undefined} onClick={() => navigate('categories')}><Folder size={22} /><span>Kategorije</span></button></nav>
+
+    {owner && storageOpen && <StoragePanel owner={owner} data={data} offline={device.work} config={device.folder}
+      onOffline={device.setWork} onBackup={device.checkBackup} onClose={() => { setStorageOpen(false); pageMenuTrigger.current?.focus() }}
+      onRestore={async () => { await reloadAfterChange(); setNotice(old => old || 'Kopija je vraćena.') }} />}
 
     <dialog className="edit-dialog push-settings" aria-labelledby="push-settings-heading" ref={pushSettingsDialog} onClose={() => {
       setPushSettingsOpen(false)
@@ -488,13 +592,24 @@ export function App() {
       <div className="draft-fields">
         <p>Zadaci s rokom imaju tri podsjetnika u 9:00 po Zagrebu. Tri dana prije roka, na dan roka i prvi dan nakon isteka ako zadatak još nije dovršen.</p>
         {pushSettingsOpen && <PushDevice />}
+        <h3>Centar obavijesti</h3>
+        <p className="quiet">{inbox.length ? 'Posljednje obavijesti na ovom uređaju' : 'Još nema primljenih obavijesti na ovom uređaju.'}</p>
+        {inbox.map((row, index) => {
+          const task = data.tasks.find(t => t.id === row.id)
+          return <div key={index} className="inbox-row">
+            <small>{new Date(row.time).toLocaleString('hr')}</small>
+            <button className="text-button" disabled={!task} onClick={() => { pushSettingsDialog.current?.close(); if (task) openDraft({ kind: 'task', item: task }) }}>{task?.title ?? 'Zadatak više nije dostupan'}</button>
+            {task && !archivedAt(task) && <button className="text-button" disabled={busy || !online} onClick={() => { pushSettingsDialog.current?.close(); void delayReminder(task) }}>Odgodi 15 min</button>}
+          </div>
+        })}
       </div>
     </dialog>
 
     <dialog aria-labelledby="draft-heading" className={draft?.kind === 'note' ? 'edit-dialog note-dialog' : 'edit-dialog'} ref={dialog} onCancel={event => { event.preventDefault(); closeDraft() }}>
       {draft && <form onSubmit={event => void submitDraft(event)}>
-        <header className="dialog-header"><button type="button" className="icon-button" aria-label="Zatvori uređivanje" onClick={closeDraft} disabled={busy}><X size={21} /></button><h2 id="draft-heading" tabIndex={-1} autoFocus>{draft.kind === 'task' ? 'Zadatak' : draft.item.kind === 'plan' ? 'Plan' : draft.item.kind === 'idea' ? 'Ideja' : 'Bilješka'}</h2><button className="primary-button" type="submit" disabled={busy || !draft.item.title.trim()}>{busy ? 'Spremanje…' : 'Spremi'}</button></header>
-        {!online && !demo && <OfflineNotice />}
+        <header className="dialog-header"><button type="button" className="icon-button" aria-label="Zatvori uređivanje" onClick={closeDraft} disabled={busy}><X size={21} /></button><h2 id="draft-heading" tabIndex={-1} autoFocus>{draft.kind === 'task' ? 'Zadatak' : draft.item.kind === 'plan' ? 'Plan' : draft.item.kind === 'idea' ? 'Ideja' : 'Bilješka'}</h2><button className="primary-button" type="submit" disabled={busy || !draft.item.title.trim()}>{busy ? 'Spremanje…' : !online && device.work ? 'Na uređaj' : 'Spremi'}</button></header>
+        {!online && !demo && <OfflineNotice local={localOnly} />}
+        {device.work && online && <button className="text-button" disabled={busy} type="button" onClick={() => void keepLocal()}>Sačuvaj nacrt na uređaju</button>}
         {error && <p className="error" role="alert">{error}</p>}
         {conflictId === draft.item.id && <section className="conflict-panel" aria-label="Oporavak nacrta">
           <button type="button" className="text-button" disabled={busy} onClick={() => void run(async () => {
@@ -516,16 +631,16 @@ export function App() {
             if ('body' in copy) for (const { node } of checklistItems(copy.body)) {
               if (node.attrs) delete node.attrs.taskId
             }
-            if (await run(() => persist(draft.kind, copy))) { finishDraft(); setNotice(current => current || 'Nacrt je spremljen kao zasebna kopija.') }
+            if (await run(() => persist(draft.kind, copy))) { await removeLocal(); finishDraft(); setNotice(current => current || 'Nacrt je spremljen kao zasebna kopija.') }
           })()}>Spremi nacrt kao zasebnu kopiju</button>
           {draft.kind === 'note' && <p>Checkboxovi u kopiji čuvaju stanje bez veza na izvorne zadatke.</p>}
         </section>}
         <fieldset disabled={busy} className="draft-fields">
           <label className="field-label" htmlFor="item-title">{draft.kind === 'task' ? 'Naziv zadatka' : draft.item.kind === 'plan' ? 'Naziv plana' : draft.item.kind === 'idea' ? 'Naziv ideje' : 'Naslov bilješke'}</label>
           <input id="item-title" className="title-input" required maxLength={300} placeholder={draft.kind === 'task' ? 'Što želiš napraviti?' : draft.item.kind === 'plan' ? 'Što želiš ostvariti?' : draft.item.kind === 'idea' ? 'Koja ti je ideja?' : 'Naslov bilješke'} value={draft.item.title} onChange={event => patchDraft({ title: event.target.value })} />
-          <label className="field-label" htmlFor="item-category">Kategorija</label><select id="item-category" value={draft.item.categoryId ?? ''} onChange={event => patchDraft({ categoryId: event.target.value || null })}><option value="">Bez kategorije</option>{orderedCategories(data.categories).map(category => <option key={category.id} value={category.id}>{categoryPath(data.categories, category.id)}</option>)}</select>
-          {draft.kind === 'task' ? <TaskDates task={draft.item} linked={Boolean(sourceNote)} onChange={patchDraft} /> : <>{draft.item.kind === 'plan' && <><p className="quiet">Opiši plan. Ako želiš pratiti napredak, pretvori retke u korake pomoću ikone checkliste.</p><PlanProgress body={draft.item.body} /></>}<Suspense fallback={<p role="status">Otvaranje editora…</p>}><NoteEditor key={`${draft.item.id}:${draft.item.version}`} body={draft.item.body} disabled={busy} kind={draft.item.kind} onChange={body => patchDraft({ body })} /></Suspense>{checklistItems(draft.item.body).length > 0 && <section className="step-links" aria-label="Zadaci iz checkboxa"><p className="quiet">Checkbox može postati povezani zadatak. Promjena stanja checkboxa primjenjuje se spremanjem. Naslov zadatka uređuje se zasebno.</p>{draft.item.version === 0 && <p className="quiet">Prvo spremi sadržaj da možeš povezati zadatke.</p>}{checklistItems(draft.item.body).map(({ node, path }, index) => <div className="step-link" key={path.join('.')}><span>{contentText(node) || `Checkbox ${index + 1}`}</span>{node.attrs?.taskId ? <button type="button" className="text-button" disabled={busy} onClick={() => openLinkedTask(String(node.attrs?.taskId))}>Otvori povezani zadatak</button> : <button type="button" className="text-button" disabled={busy || draft.item.version === 0 || !contentText(node).trim() || !draft.item.title.trim()} onClick={() => void linkStep(path)}>Stvori povezani zadatak</button>}</div>)}</section>}</>}
-          {draft.kind === 'task' && !draft.item.completedAt && !demo && taskPushPublicKey && <details className="task-reminder" open={Boolean(draft.item.remindAt)}>
+          <label className="field-label" htmlFor="item-category">Kategorija</label><select id="item-category" value={draft.item.categoryId ?? ''} onChange={event => patchDraft({ categoryId: event.target.value || null })}>{draft.item.categoryId && !data.categories.some(row => row.id === draft.item.categoryId) && <option disabled value={draft.item.categoryId}>Izbrisana kategorija</option>}<option value="">Bez kategorije</option>{orderedCategories(data.categories).map(category => <option key={category.id} value={category.id}>{categoryPath(data.categories, category.id)}</option>)}</select>
+          {draft.kind === 'task' ? <TaskDates task={draft.item} linked={Boolean(sourceNote)} onChange={patchDraft} /> : <>{draft.item.kind === 'plan' && <><p className="quiet">Opiši plan. Ako želiš pratiti napredak, pretvori retke u korake pomoću ikone checkliste.</p><PlanProgress body={draft.item.body} /></>}<Suspense fallback={<p role="status">Otvaranje editora…</p>}><NoteEditor key={`${draft.item.id}:${draft.item.version}`} body={draft.item.body} disabled={busy} kind={draft.item.kind} onChange={body => patchDraft({ body })} /></Suspense>{checklistItems(draft.item.body).length > 0 && <section className="step-links" aria-label="Zadaci iz checkboxa"><p className="quiet">Checkbox može postati povezani zadatak. Promjena stanja checkboxa primjenjuje se spremanjem. Naslov zadatka uređuje se zasebno.</p>{draft.item.version === 0 && <p className="quiet">Prvo spremi sadržaj da možeš povezati zadatke.</p>}{checklistItems(draft.item.body).map(({ node, path }, index) => <div className="step-link" key={path.join('.')}><span>{contentText(node) || `Checkbox ${index + 1}`}</span>{node.attrs?.taskId ? <button type="button" className="text-button" disabled={busy} onClick={() => openLinkedTask(String(node.attrs?.taskId))}>Otvori povezani zadatak</button> : <button type="button" className="text-button" disabled={busy || localOnly || draft.item.version === 0 || !contentText(node).trim() || !draft.item.title.trim()} onClick={() => void linkStep(path)}>Stvori povezani zadatak</button>}</div>)}</section>}</>}
+          {draft.kind === 'task' && !archivedAt(draft.item) && !demo && taskPushPublicKey && <details className="task-reminder" open={Boolean(draft.item.remindAt)}>
             <summary>Dodatni podsjetnik</summary>
             <label className="field-label" htmlFor="remind-at">Datum i vrijeme podsjetnika</label>
             <div className="reminder-input">
@@ -544,10 +659,10 @@ export function App() {
           {draft.kind === 'task' && sourceNote && <button type="button" className="text-button" onClick={() => { if (dirty) setError('Prvo spremi promjene zadatka, zatim otvori izvor.'); else openDraft({ kind: 'note', item: sourceNote }) }}>Otvori izvor: {sourceNote.title}</button>}
           <label className="check-field"><input type="checkbox" checked={draft.item.pinned} onChange={event => patchDraft({ pinned: event.target.checked })} />Prikvači u Trenutno</label>
         </fieldset>
-        <footer className="dialog-footer"><span>{demo ? 'Probni prikaz · bez trajnog spremanja' : dirty ? 'Nespremljene promjene' : 'Bez nespremljenih promjena'}</span><div>{draft.kind === 'note' && draft.item.kind === 'idea' && draft.item.version > 0 && <button type="button" className="text-button" disabled={busy || !draft.item.title.trim()} onClick={() => void convertIdea()}><ListTodo size={17} />Pretvori u plan</button>}{draft.kind === 'note' && data.notes.some(note => note.id === draft.item.id) && <button type="button" className="text-button" disabled={busy} onClick={() => {
+        <footer className="dialog-footer"><span>{demo ? 'Probni prikaz · bez trajnog spremanja' : dirty ? 'Nespremljene promjene' : localId ? 'Lokalni nacrt' : 'Bez nespremljenih promjena'}</span><div>{draft.kind === 'note' && draft.item.kind === 'idea' && draft.item.version > 0 && <button type="button" className="text-button" disabled={busy || localOnly || !draft.item.title.trim()} onClick={() => void convertIdea()}><ListTodo size={17} />Pretvori u plan</button>}{draft.kind === 'note' && data.notes.some(note => note.id === draft.item.id) && <button type="button" className="text-button" disabled={busy} onClick={() => {
           if (draft.kind !== 'note') return
           patchDraft({ archivedAt: draft.item.archivedAt ? null : new Date().toISOString() })
-        }}><Archive size={17} />{draft.item.archivedAt ? 'Vrati iz arhive' : 'Arhiviraj'}</button>}{(draft.kind === 'task' ? data.tasks : data.notes).some(item => item.id === draft.item.id) && <button type="button" className="icon-button danger" aria-label="Izbriši stavku" disabled={busy} onClick={() => void removeDraft()}><Trash2 size={18} /></button>}</div></footer>
+        }}><Archive size={17} />{draft.item.archivedAt ? 'Vrati iz arhive' : 'Arhiviraj'}</button>}{(draft.kind === 'task' ? data.tasks : data.notes).some(item => item.id === draft.item.id) && <button type="button" className="icon-button danger" aria-label="Izbriši stavku" disabled={busy || localOnly} onClick={() => void removeDraft()}><Trash2 size={18} /></button>}</div></footer>
       </form>}
     </dialog>
     <dialog aria-labelledby="category-heading" className="edit-dialog category-dialog" ref={categoryDialog} onCancel={event => { event.preventDefault(); if (!busy) back() }}>
@@ -573,21 +688,42 @@ export function App() {
   </div>
 }
 
+function TaskActions({ task, disabled, onAction }: { task: Task; disabled: boolean; onAction: (action: 'tomorrow' | 'week' | 'reset' | 'skip') => void }) {
+  const panel = useRef<HTMLDialogElement>(null)
+  const [open, setOpen] = useState(false)
+  useEffect(() => { if (open) panel.current?.showModal() }, [open])
+  function act(action: Parameters<typeof onAction>[0]) { panel.current?.close(); onAction(action) }
+  return <>
+    <button className="icon-button quick-action" disabled={disabled} aria-label={`Odgodi ili preskoči: ${task.title}`} onClick={() => setOpen(true)}><MoreHorizontal size={19} /></button>
+    {open && <dialog ref={panel} onClose={() => setOpen(false)} className="edit-dialog quick-panel" aria-label="Brze radnje">
+      <header className="dialog-header"><h2 tabIndex={-1} autoFocus>{task.title}</h2><button className="icon-button" aria-label="Zatvori radnje" onClick={() => panel.current?.close()}><X size={20} /></button></header>
+      <div className="draft-fields">
+        <p className="quiet">Odgoda mijenja prikaz u planu. Rok i raspored ponavljanja ostaju isti. Zadatak s današnjim ili prošlim rokom ostaje u Danas.</p>
+        <button className="text-button" onClick={() => act('tomorrow')}>Odgodi do sutra</button>
+        <button className="text-button" onClick={() => act('week')}>Odgodi za 7 dana</button>
+        {task.deferredUntil && <button className="text-button" onClick={() => act('reset')}>Ukloni odgodu</button>}
+        {task.recurrence && <button className="text-button" onClick={() => act('skip')}>Preskoči ovaj termin</button>}
+      </div>
+    </dialog>}
+  </>
+}
+
 function TaskDates({ task, linked, onChange }: { task: Task; linked: boolean; onChange: (patch: Partial<Task>) => void }) {
   const { plannedDate, dueDate, recurrence } = task
   const next = nextDates(task)
   return <>
+    {task.deferredUntil && <p className="quiet">Odgođeno do {formatDay(task.deferredUntil)}. Promjena planiranog datuma uklanja odgodu.</p>}
     <div className="date-fields">
       <label>Planirano za<input type="date" value={plannedDate ?? ''} onChange={event => {
         const date = event.target.value || null
-        onChange({ plannedDate: date, recurrence: recurrence && { ...recurrence, plannedDay: dayOfMonth(date) } })
+        onChange({ plannedDate: date, deferredUntil: null, recurrence: recurrence && { ...recurrence, plannedDay: dayOfMonth(date) } })
       }} /></label>
       <label>Krajnji rok<input type="date" value={dueDate ?? ''} onChange={event => {
         const date = event.target.value || null
         onChange({ dueDate: date, recurrence: recurrence && { ...recurrence, dueDay: dayOfMonth(date) } })
       }} /></label>
     </div>
-    {!task.completedAt && <>
+    {!archivedAt(task) && <>
       <label className="field-label" htmlFor="task-repeat">Ponavljanje</label>
       <select id="task-repeat" value={recurrence?.frequency ?? ''} aria-describedby={recurrence ? 'repeat-help' : undefined}
         onChange={event => onChange({ recurrence: isFrequency(event.target.value)
@@ -595,6 +731,19 @@ function TaskDates({ task, linked, onChange }: { task: Task; linked: boolean; on
         <option value="">Bez ponavljanja</option>
         {Object.entries(frequencies).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
       </select>
+      {recurrence?.frequency === 'weekly' && <fieldset className="weekday-group">
+        <legend>Dani ponavljanja</legend>
+        <div>{weekdayLabels.map((label, index) => {
+          const day = index + 1
+          const days = recurrence.weekdays ?? []
+          const selected = days.includes(day)
+          return <button key={day} type="button" aria-pressed={selected} onClick={() => {
+            const updated = selected ? days.filter(d => d !== day) : [...days, day].sort()
+            onChange({ recurrence: { ...recurrence, weekdays: updated.length ? updated : undefined } })
+          }}>{label}</button>
+        })}</div>
+        <p className="quiet">Bez odabira zadatak se ponavlja svakih sedam dana. Odabir vrijedi od sljedećeg termina.</p>
+      </fieldset>}
       {recurrence && <p className="quiet repeat-help" id="repeat-help" aria-live="polite">
         {next ? <>Nakon dovršetka nastaje novi zadatak za <strong>{rangeLabel(next)}</strong>
           {linked && ' Checkbox ostaje povezan s ovim zadatkom.'}
@@ -615,7 +764,8 @@ function SectionHeading({ kind, label, count }: { kind: 'task' | Note['kind']; l
   return <div className="section-label"><Icon size={18} aria-hidden="true" /><h2>{label}</h2><span>{count}</span></div>
 }
 
-function OfflineNotice() {
+function OfflineNotice({ local = false }: { local?: boolean }) {
+  if (local) return <p className="notice" role="status">Bez mreže. Pregled koristi zadnje učitane podatke. Spremi nacrt na uređaj pa ga nakon povezivanja otvori i spremi u Trenio.</p>
   return <p className="error" role="status">Nema internetske veze. Izmjene nisu spremljene dok spremanje ne bude potvrđeno.</p>
 }
 

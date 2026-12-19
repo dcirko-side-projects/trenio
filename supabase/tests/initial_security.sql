@@ -82,7 +82,7 @@ end $$;
 set local role authenticated;
 set local "request.jwt.claim.sub" = '10000000-0000-4000-8000-000000000001';
 do $$ begin
-  perform public.delete_category('20000000-0000-4000-8000-000000000001');
+  perform public.delete_category('20000000-0000-4000-8000-000000000001', (select version from public.categories where id = '20000000-0000-4000-8000-000000000001'));
   if not exists (select 1 from public.tasks where id = '30000000-0000-4000-8000-000000000001' and category_id is null and version = 3 and title = 'Updated task') then
     raise exception 'Deleting category lost or corrupted its task';
   end if;
