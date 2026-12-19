@@ -4,7 +4,9 @@ Ažurirano: 19. 12. 2026.
 
 ## Zadaci, obavijesti i podaci — 19. 12. 2026.
 
-Implementirano je 16 odabranih stavki iz pregleda. Izostavljeni su podsjetnik za kopiranje, privici i prijenos iz Samsung Notesa. Detalji ponašanja su u PRODUCT.md i ROADMAP.md.
+Objavljeno je 16 odabranih stavki iz pregleda. Izostavljeni su podsjetnik za kopiranje, privici i prijenos iz Samsung Notesa. Detalji ponašanja su u PRODUCT.md i ROADMAP.md.
+
+Cloudflare Pages objavio je commit `56ea183` na `trenio.pages.dev` (objava `7afd2bfb`). Svih devet javnih datoteka odgovara buildu. U prijavljenoj sesiji provjereni su Pregled, Kategorije, Arhiva te Podaci i kopije. Na provjerenim prikazima širine 320, 390 i 1366 px nije bilo vodoravnog prelijevanja ni pogrešaka u konzoli. Javne tablice vraćaju 401 bez prijave. Registracija i anonimna prijava ostaju isključene. Funkcija `dispatch-task-push` v4 odbila je neovlašteni poziv s 401, a zakazani poziv završio je s 200 bez prijavljenih pogrešaka.
 
 Prije produkcijske migracije izvoz formata 6 provjeren je prema kontrolnom zbroju izvora, spremljen lokalno i u mapu privatnog OneDrivea te vraćen u izoliranu bazu. Udaljena sinkronizacija nije potvrđena. Nakon uspješne transakcijske vježbe primijenjena je `20261219091714_task_workflows_and_recovery.sql`. Supabase ju bilježi kao `20261219094537_task_workflows_and_recovery`. Ne primjenjivati je ponovno. Usporedba svih izvornih polja kategorija, zadataka, sadržaja i vlasništva prije i nakon migracije potvrdila je očuvanje podataka. Probni zapisi u završnoj produkcijskoj provjeri poništeni su. RLS ostaje uključen na sve tri javne tablice i nalazi sigurnosnog savjetnika nisu se promijenili.
 

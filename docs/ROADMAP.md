@@ -100,6 +100,7 @@ Ponavljanje zadataka i tab Nadolazeće za 7 ili 30 dana objavljeni su 17. 12. Pr
 - [x] Provjera veličine konačnog izvoza, verzije pri brisanju kategorija i odjava push pretplate.
 - [x] Ispravci povratka u izbrisanu kategoriju, odbačenih nacrta, prazne pretrage, ponovnog pokušaja i prikaza datuma.
 - [x] Napraviti i provjeriti svježu kopiju te primijeniti produkcijsku migraciju uz usporedbu izvornih podataka.
+- [x] Objaviti frontend i push funkciju te provjeriti javne datoteke, prijavljenu sesiju, prava pristupa i zakazani poziv.
 - [ ] Provjeriti stvarni primitak i odgodu obavijesti na Samsungu te udaljenu sinkronizaciju kopija.
 
 ### Izostavljeno na zahtjev korisnika

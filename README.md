@@ -16,7 +16,7 @@ Trenio is a mobile-first personal organizer for tasks, notes, ideas, and plans, 
 
 The hosted app uses a single owner account. Initial sign-in requires internet access. Local development defaults to a clearly marked in-memory demo when Supabase is unconfigured. Demo edits disappear on refresh. Supabase storage checks record versions before accepting changes, so an older edit cannot silently overwrite a newer one.
 
-The local update of 19 December adds deferral, skipped occurrences, weekday selection, dated archives and a device notification inbox with a 15-minute snooze. To release this update, first verify a fresh export, apply `20261219091714_task_workflows_and_recovery.sql`, then publish the frontend built with `npm run build` and refresh existing tabs. The earlier unversioned category deletion RPC is disabled for clients.
+The production release of 19 December 2026 adds deferral, skipped occurrences, weekday selection, dated archives and a device notification inbox with a 15-minute snooze. Production already has `20261219091714_task_workflows_and_recovery.sql`, recorded by Supabase as `20261219094537_task_workflows_and_recovery`. Do not reapply it. Refresh tabs opened before the release. The earlier unversioned category deletion RPC is disabled for clients.
 
 On a trusted device, enable **Više mogućnosti → Podaci i kopije → Uključi rad bez mreže** while online. With a valid session, offline viewing and local drafts are available after the app shell is installed. Open each local draft and save it after reconnecting. Signing out clears local drafts, the cached snapshot, the selected backup folder and the device subscription.
 

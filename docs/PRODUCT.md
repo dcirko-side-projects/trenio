@@ -88,7 +88,7 @@ Pravila kategorija, kalendarskih dana i prikvačivanja ispod koriste se u probno
 - Ključni tokovi rade na mobitelu, laptopu i tipkovnicom.
 - Izvoz sadrži i arhivirane podatke; postupak oporavka provjeren je prije oslanjanja na aplikaciju.
 
-Oporavak iz JSON kopije priprema se lokalnim alatom i izvodi kroz SQL Editor, uz provjeru da je odredišni prostor prazan. Postojeći podaci ne brišu se ni prepisuju. Zadani način alata služi vježbi oporavka u privremenim tablicama. U lokalnoj nadogradnji od 19. 12. dostupan je i uvoz kroz sučelje.
+Oporavak iz JSON kopije priprema se lokalnim alatom i izvodi kroz SQL Editor, uz provjeru da je odredišni prostor prazan. Postojeći podaci ne brišu se ni prepisuju. Zadani način alata služi vježbi oporavka u privremenim tablicama. Od 19. 12. dostupan je i uvoz kroz sučelje.
 
 ## Ideje — nadogradnja 28. 10.
 
@@ -104,7 +104,7 @@ Pretraga je pomoćna radnja povećala, bez nove glavne navigacije. Pretražuje s
 
 Ideje, planovi i bilješke uvijek se nalaze u odabranoj kategoriji ili Bez kategorije. Danas prikazuje samo zadatke, a Trenutno samo prikvačene stavke. Ako spremljeni sadržaj nije vidljiv u trenutačnom Pregledu, potvrda spremanja navodi kategoriju i nudi Otvori kategoriju. Filtriranje, prikvačivanje i navigacija ostaju postojeći; greška spremanja ne prikazuje uspjeh ni novu poveznicu, a upozorenje o grešci naknadnog dohvata ima prednost pred potvrdom.
 
-Korisnik je 29. 10. prihvatio rutinu kopiranja na privatni OneDrive, u mapu Trenio / Sigurnosne kopije; fakultetski račun se ne koristi. Ručni izvoz radi se jednom tjedno i prije većeg brisanja ili reorganizacije. Čuva se 8 posljednjih tjednih kopija i po jedna mjesečna za posljednjih 6 mjeseci. Prva kopija se validira, a probni oporavak provjerava svaka 3 mjeseca. Lokalna nadogradnja od 19. 12. dodaje opcionalno tjedno kopiranje i uvoz. Odabir verzija za brisanje ostaje ručan.
+Korisnik je 29. 10. prihvatio rutinu kopiranja na privatni OneDrive, u mapu Trenio / Sigurnosne kopije; fakultetski račun se ne koristi. Ručni izvoz radi se jednom tjedno i prije većeg brisanja ili reorganizacije. Čuva se 8 posljednjih tjednih kopija i po jedna mjesečna za posljednjih 6 mjeseci. Prva kopija se validira, a probni oporavak provjerava svaka 3 mjeseca. Nadogradnja od 19. 12. dodaje opcionalno tjedno kopiranje i uvoz. Odabir verzija za brisanje ostaje ručan.
 
 ## Kategorije — odobrena nadogradnja 30. 10. 2026.
 
