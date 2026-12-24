@@ -19,6 +19,14 @@ export function checklistItems(body: JSONContent): { node: JSONContent; path: nu
   return items
 }
 
+export function linkedTaskChanges(body: JSONContent, tasks: Task[]) {
+  const states = new Map<string, boolean>()
+  for (const { node } of checklistItems(body)) {
+    if (node.attrs?.taskId) states.set(node.attrs.taskId, Boolean(node.attrs.checked))
+  }
+  return tasks.filter(task => states.has(task.id) && states.get(task.id) !== Boolean(task.completedAt))
+}
+
 export function changeNode(body: JSONContent, path: number[], change: (node: JSONContent) => void): JSONContent {
   const next = structuredClone(body)
   let node = next

@@ -23,6 +23,7 @@ small{font-size:12px;color:var(--muted)}
 .mobile-header{height:68px;padding:12px 16px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--border)}
 .brand{font-size:31px;font-weight:700;letter-spacing:-1.8px;text-decoration:none;color:var(--text)}
 .brand span{color:var(--highlight)}
+button.brand{padding:0;min-height:44px;text-align:left;border-radius:8px;align-self:flex-start}
 .demo-banner{padding:10px 20px;background:var(--surface);color:var(--muted);font-size:12px;line-height:1.6}
 .demo-banner span{display:block}
 .main-content{padding:24px 16px 120px;max-width:960px;margin:0 auto}
@@ -149,6 +150,8 @@ small{font-size:12px;color:var(--muted)}
 @media(min-width:800px){.app-shell{display:flex}
 .sidebar{display:flex;flex-direction:column;width:238px;flex-shrink:0;padding:40px 22px 24px;border-right:1px solid var(--border);min-height:100dvh;position:sticky;top:0;height:100dvh}
 .sidebar>.brand{padding-left:14px}
+.sidebar-add{margin-bottom:16px}
+.sidebar-add svg{color:var(--highlight)}
 .sidebar-caption{font-size:11px;color:var(--muted);margin:10px 0 48px 14px}
 .nav-item{display:flex;align-items:center;gap:13px;width:100%;padding:15px;border-radius:10px;text-align:left;font-size:14px;margin-bottom:6px;color:var(--muted)}
 .nav-item.active{background:var(--soft);color:var(--accent);font-weight:500}
@@ -307,6 +310,14 @@ input::placeholder{color:var(--muted);opacity:1}
 .quick-panel .text-button,.storage-panel .text-button,.weekday-group button{border:1px solid var(--border)}
 .quick-panel .text-button{justify-content:flex-start}
 .quick-panel .quiet{margin:0 0 8px}
+.add-dialog .dialog-header{flex-direction:row-reverse;padding:10px 16px}
+#add-heading:focus{outline:none}
+.add-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;padding:16px}
+.add-options .inline-add{flex-direction:column;min-height:88px;font-size:15px;font-weight:600}
+.add-options .inline-add:is(:hover,:focus-visible) svg{color:var(--highlight)}
+@media(max-width:799px){
+  .add-dialog{margin:auto auto calc(12px + env(safe-area-inset-bottom))}
+}
 .weekday-group{padding:0;border:0;margin:16px 0 0;min-width:0}
 .weekday-group legend{font-size:14px;font-weight:600;margin-bottom:8px}
 .weekday-group>div{display:flex;flex-wrap:wrap;gap:5px}

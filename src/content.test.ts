@@ -1,8 +1,15 @@
 import { describe, expect, it } from 'vitest'
-import { changeNode, checklistItems, contentText, matchesSearch, syncDemo, unlinkTask } from './content'
+import { changeNode, checklistItems, contentText, linkedTaskChanges, matchesSearch, syncDemo, unlinkTask } from './content'
 import { createDemo, planProgress } from './domain'
 
 describe('povezani sadržaj', () => {
+  it('izdvaja samo zadatke koje će spremanje dovršiti ili vratiti', () => {
+    const [active, done, unchanged] = createDemo('2026-12-24').tasks
+    done.completedAt = '2026-12-24T11:00:00Z'
+    const step = (checked: boolean, taskId?: string) => ({ type: 'taskItem', attrs: { checked, taskId } })
+    const body = { type: 'doc', content: [step(true, active.id), step(false, done.id), step(false, unchanged.id), step(true)] }
+    expect(linkedTaskChanges(body, [active, done, unchanged])).toEqual([active, done])
+  })
   it('dovršavanje u oba smjera čuva istu vezu, a odvajanje posljednje stanje', () => {
     const data = createDemo('2026-10-28')
     const task = data.tasks[0]

@@ -43,6 +43,13 @@ Izvan prve verzije ostaju AI asistent, timska suradnja, napredna analitika, gami
 
 Korisnik je 29. 10. zatražio bilježenje mogućih nadogradnji za kasnije i posebno izdvojio podsjetnike. Kandidati i pitanja za definiranje opsega nalaze se u odjeljku Potencijalne nadogradnje za kasnije u ROADMAP.md. Popis nije odobrenje implementacije.
 
+## Brzi unos i potvrde — 24. 12. 2026.
+
+- Gumb + nudi zadatak, bilješku, plan i ideju. Odabir zadržava otvorenu kategoriju. Za zadatak u prikazu Danas predlaže se današnji datum, a u Nadolazeće sutrašnji. Izravne radnje za pojedine vrste sadržaja ostaju dostupne.
+- Trenio otvara Pregled na tabu Danas. Gumb Pregled i dalje pamti zadnji odabrani tab.
+- Dovršavanje, vraćanje iz arhive, prikvačivanje i uklanjanje iz Trenutno, odgoda, uklanjanje odgode i preskakanje iz popisa traže potvrdu s nazivom zadatka. Dovršavanje ponavljajućeg zadatka prikazuje i sljedeći termin.
+- Spremanje koje mijenja stanje povezanih zadataka traži jednu zajedničku potvrdu. Odustajanje čuva otvoreni nacrt. Stvaranje povezanog zadatka i pretvaranje ideje u plan traže potvrdu jer odmah spremaju otvorene izmjene.
+
 ## Nadogradnja 19. 12. 2026.
 
 - Izbornik uz aktivni zadatak nudi odgodu do sutra ili za sedam dana od danas po Zagrebu. Odgoda zamjenjuje planirani dan u filtrima Pregleda. Izvorni datum, krajnji rok, podsjetnici i slijed ponavljanja ostaju isti. Dospjeli rok ostaje u Danas. Odgoda se može ukloniti, a promjena planiranog datuma je poništava.

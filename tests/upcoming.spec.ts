@@ -32,6 +32,7 @@ test('Nadolazeće čuva razdoblje, prikazuje zadatak jednom i prati ponavljanje'
   await page.getByText('Mjesečni računi', { exact: true }).click()
   await page.goBack()
   await expect(button('30 dana')).toHaveAttribute('aria-pressed', 'true')
+  page.once('dialog', dialog => dialog.accept())
   await button('Dovrši zadatak: Kupnja poklona').click()
   await expect(names).toHaveText(['Pregled troškova', 'Predaja izvještaja', 'Kupnja poklona', 'Mjesečni računi'])
   await button('7 dana').click()

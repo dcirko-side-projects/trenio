@@ -10,7 +10,7 @@ import { CategoryTree } from './CategoryTree'
 import { CategoryIcon, iconLabels } from './CategoryIcon'
 import { categoryColors, categoryDisplayColor, categoryIcons, categoryPath, orderedCategories, promoteChildren, siblings, validateCategory } from './categories'
 import { backupFile } from './backup'
-import { changeNode, checklistItems, contentText, matchesSearch, syncDemo, unlinkTask } from './content'
+import { changeNode, checklistItems, contentText, linkedTaskChanges, matchesSearch, syncDemo, unlinkTask } from './content'
 import { PushDevice, taskPushPublicKey } from './PushDevice'
 import { reminderInput, reminderInstant, validTaskId } from './reminders'
 import { dayOfMonth, frequencies, isFrequency, nextDates, recurrenceError, weekdayLabels } from './recurrence'
@@ -21,6 +21,12 @@ import { clearNotifications, detachPush, notificationItems, pendingSnooze, type 
 
 const NoteEditor = lazy(() => import('./NoteEditor').then(module => ({ default: module.NoteEditor })))
 const empty: Data = { categories: [], tasks: [], notes: [] }
+const addOptions = [
+  { kind: 'task', label: 'Zadatak', icon: Check },
+  { kind: 'note', label: 'Bilješka', icon: FileText },
+  { kind: 'plan', label: 'Plan', icon: ListTodo },
+  { kind: 'idea', label: 'Ideja', icon: Lightbulb },
+] as const
 
 export function App() {
   const [session, setSession] = useState<Session | null>(null)
@@ -69,6 +75,7 @@ export function App() {
   const [editingCategory, setEditingCategory] = useState<string | null>(null)
   const [editingCategoryVersion, setEditingCategoryVersion] = useState(0)
   const pageTitle = useRef<HTMLHeadingElement>(null)
+  const addDialog = useRef<HTMLDialogElement>(null)
   const dialog = useRef<HTMLDialogElement>(null)
   const categoryDialog = useRef<HTMLDialogElement>(null)
   const pushSettingsDialog = useRef<HTMLDialogElement>(null)
@@ -89,6 +96,7 @@ export function App() {
     { view, tab, horizon, categoryId, query, includeArchived, expandedIds, editingId, kind: draft?.kind },
     JSON.stringify([view, tab, categoryId === undefined ? 'all' : categoryId, draft?.item.id, categoryForm]),
     previous => {
+      addDialog.current?.close()
       setView(previous.view); setTab(previous.tab); setHorizon(previous.horizon); setCategoryId(previous.categoryId && !data.categories.some(c => c.id === previous.categoryId) ? undefined : previous.categoryId)
       setQuery(previous.query); setIncludeArchived(previous.includeArchived); setExpandedIds(previous.expandedIds)
       // Reopen only an existing saved record, never an abandoned draft.
@@ -239,7 +247,10 @@ export function App() {
     if (!dialog.current?.open && !categoryDialog.current?.open) pageTitle.current?.focus({ preventScroll: true })
   }, [view, categoryId])
 
-  function openDraft(next: Draft, savedId?: string) { setLocalId(savedId); setConflictId(null); setComparison(null); setError(''); setDirty(false); setDraft(structuredClone(next)) }
+  function openDraft(next: Draft, savedId?: string) {
+    addDialog.current?.close()
+    setLocalId(savedId); setConflictId(null); setComparison(null); setError(''); setDirty(false); setDraft(structuredClone(next))
+  }
   function closeDraft() {
     if (pending.current) return
     if (dirty && !window.confirm('Odbaciti nespremljene promjene?')) return
@@ -295,17 +306,27 @@ export function App() {
     }
   }
   async function toggleTask(task: Task) {
+    const restore = Boolean(archivedAt(task))
+    const next = restore ? null : nextDates(task)
+    const question = restore ? `Vratiti zadatak „${task.title}” iz arhive?` : `Dovršiti zadatak „${task.title}”?`
+    if (!window.confirm(next ? `${question}\nSljedeći termin je ${rangeLabel(next)}` : question)) return
     const now = new Date()
-    const saved = await run(() => persist('task', { ...task, skippedAt: null, completedAt: archivedAt(task) ? null : now.toISOString() }), () => toggleTask(task))
-    const next = nextDates(task)
+    const saved = await run(() => persist('task', { ...task, skippedAt: null, completedAt: restore ? null : now.toISOString() }), () => toggleTask(task))
     if (saved && next) setNotice(current => current || `Dovršeno. Sljedeći zadatak je za ${rangeLabel(next)}`)
   }
   async function quickChange(task: Task, action: 'skip' | 'pin' | 'tomorrow' | 'week' | 'reset') {
     const next = nextDates(task)
-    if (action === 'skip' && (!next || !window.confirm(`Preskočiti termin bez dovršavanja? Sljedeći termin je ${rangeLabel(next)}`))) return
+    if (action === 'skip' && !next) return
+    const until = addCalendarDays(todayInZagreb(), action === 'week' ? 7 : 1)
+    const title = `„${task.title}”`
+    const question = action === 'skip' ? `Preskočiti termin zadatka ${title} bez dovršavanja?\nSljedeći termin je ${rangeLabel(next!)}`
+      : action === 'pin' ? (task.pinned ? `Ukloniti zadatak ${title} iz prikaza Trenutno?` : `Prikvačiti zadatak ${title} u Trenutno?`)
+      : action === 'reset' ? `Ukloniti odgodu zadatka ${title}?`
+      : `Odgoditi zadatak ${title} do ${formatDay(until)}?`
+    if (!window.confirm(question)) return
     const changes = action === 'skip' ? { skippedAt: new Date().toISOString() }
       : action === 'pin' ? { pinned: !task.pinned }
-      : { deferredUntil: action === 'reset' ? null : addCalendarDays(todayInZagreb(), action === 'week' ? 7 : 1) }
+      : { deferredUntil: action === 'reset' ? null : until }
     const ok = await run(() => persist('task', { ...task, ...changes }), () => quickChange(task, action))
     if (ok && action !== 'pin') setNotice(old => old || (action === 'skip' ? `Preskočeno. Sljedeći termin je ${rangeLabel(next!)}`
       : changes.deferredUntil ? `Odgođeno do ${formatDay(changes.deferredUntil)}. Rok i raspored ostaju isti.` : 'Odgoda je uklonjena.'))
@@ -322,6 +343,17 @@ export function App() {
     catch { setNotice('Promjena je spremljena, ali lokalni nacrt nije uklonjen.') }
   }
 
+  function confirmNoteChanges(note: Note, question?: string) {
+    const changes = linkedTaskChanges(note.body, data.tasks)
+    if (!changes.length) return !question || window.confirm(question)
+    const summary = changes.map(task => {
+      if (task.completedAt) return `Vratiti iz arhive: ${task.title}`
+      const next = nextDates(task)
+      return `Dovršiti: ${task.title}${next ? ` (sljedeći termin ${rangeLabel(next)})` : ''}`
+    })
+    return window.confirm([question ?? 'Spremiti promjene?', 'Promjene povezanih zadataka', ...summary].join('\n'))
+  }
+
   async function submitDraft(event: FormEvent) {
     event.preventDefault()
     if (!draft || !draft.item.title.trim()) return
@@ -330,6 +362,7 @@ export function App() {
       return
     }
     if (!online && device.work) return keepLocal()
+    if (draft.kind === 'note' && !confirmNoteChanges(draft.item)) return
     const saved = await run(() => {
       if (draft.kind === 'task' && draft.reminderInput !== undefined) {
         const remindAt = draft.reminderInput === reminderInput(draft.item.remindAt)
@@ -357,6 +390,7 @@ export function App() {
   async function linkStep(path: number[]) {
     if (draft?.kind !== 'note' || !draft.item.title.trim() || draft.item.version === 0) return
     const note = draft.item
+    if (!confirmNoteChanges(note, 'Spremiti promjene i stvoriti povezani zadatak?')) return
     const taskId = crypto.randomUUID()
     await run(async () => {
       await createLinkedTask(note, path, taskId)
@@ -387,6 +421,7 @@ export function App() {
   }
   async function convertIdea() {
     if (draft?.kind !== 'note' || draft.item.kind !== 'idea' || !draft.item.title.trim() || draft.item.version === 0) return
+    if (!confirmNoteChanges(draft.item, `Spremiti promjene i pretvoriti ideju „${draft.item.title}” u plan?`)) return
     const saved = await run(() => persist('note', { ...draft.item, title: draft.item.title.trim(), kind: 'plan' }))
     if (saved) { await removeLocal(); finishDraft(); setNotice(current => current || 'Ideja je pretvorena u plan.') }
   }
@@ -403,6 +438,18 @@ export function App() {
     if (saved) { await removeLocal(); finishDraft(); setNotice(current => current || 'Stavka je izbrisana.') }
   }
   function navigate(next: View) { if (next === 'categories') setExpandedIds([]); if (next === 'search') { setQuery(''); setIncludeArchived(false) } setView(next); setCategoryId(undefined); setError(''); setNotice(''); setSavedDestination(null) }
+  function goHome() {
+    pageMenuTrigger.current?.closest('details')?.removeAttribute('open')
+    navigate('overview')
+    setTab('today')
+    window.scrollTo({ top: 0 })
+    pageTitle.current?.focus({ preventScroll: true })
+  }
+  function showAddOptions() {
+    pageMenuTrigger.current?.closest('details')?.removeAttribute('open')
+    addDialog.current?.showModal()
+    addDialog.current?.querySelector('h2')?.focus()
+  }
   function openCategoryForm(category?: Category, parentId: string | null = null) {
     setError(''); setEditingCategory(category?.id ?? null); setEditingCategoryVersion(category ? category.version ?? 1 : 0); setNewCategory(category?.name ?? '')
     setCategoryParent(category?.parentId ?? parentId); setCategoryIcon(category?.icon ?? 'folder'); setCategoryColor(category?.color ?? categoryColors[0]); setIconQuery('')
@@ -480,11 +527,13 @@ export function App() {
   if (supabase && !session) return <Login />
   if (configurationIncomplete) return <main className="login-page"><h1>Postavke povezivanja nisu potpune</h1><p>Potrebni su Supabase URL i javni ključ. Provjeri .env prema README uputama.</p></main>
 
+  const brand = <button className="brand" aria-label="Trenio – Početna" onClick={goHome}>trenio<span>.</span></button>
   return <div className="app-shell">
     <a className="skip-link" href="#main">Preskoči na sadržaj</a>
     <aside className="sidebar">
-      <a className="brand" href="#" onClick={event => { event.preventDefault(); navigate('overview') }}>trenio<span>.</span></a>
+      {brand}
       <p className="sidebar-caption">Manje buke. Više prostora.</p>
+      <button className="inline-add add-primary sidebar-add" aria-haspopup="dialog" onClick={showAddOptions}><Plus size={19} />Brzo dodaj</button>
       <nav aria-label="Glavna navigacija">
         <button className={view === 'overview' ? 'nav-item active' : 'nav-item'} onClick={() => navigate('overview')}><LayoutList size={20} />Pregled</button>
         <button className={view === 'categories' ? 'nav-item active' : 'nav-item'} onClick={() => navigate('categories')}><Folder size={20} />Kategorije</button>
@@ -493,7 +542,7 @@ export function App() {
       <div className="sidebar-bottom"><span className="avatar">T</span><div>Tvoj osobni prostor<small>{demo ? 'Probni prikaz' : session?.user.email}</small></div></div>
     </aside>
     <div className="workspace">
-      <header className="mobile-header"><span className="brand">trenio<span>.</span></span><button className="icon-button" aria-label="Otvori arhivu" onClick={() => navigate('archive')}><Archive size={21} /></button></header>
+      <header className="mobile-header">{brand}<button className="icon-button" aria-label="Otvori arhivu" onClick={() => navigate('archive')}><Archive size={21} /></button></header>
       {demo && <div className="demo-banner">Probni prikaz <span>Podaci se ne spremaju. Osvježavanje vraća primjere.</span></div>}
       {!online && !demo && !draft && !categoryForm && <OfflineNotice local={localOnly} />}
       <main id="main" className="main-content">
@@ -575,7 +624,24 @@ export function App() {
         </>}
       </main>
     </div>
-    <nav className="bottom-nav" aria-label="Mobilna navigacija"><button aria-current={view === 'overview' ? 'page' : undefined} onClick={() => navigate('overview')}><LayoutList size={22} /><span>Pregled</span></button><button className="add-button" aria-label="Brzo dodaj zadatak" onClick={newTask}><Plus size={25} /></button><button aria-current={view === 'categories' ? 'page' : undefined} onClick={() => navigate('categories')}><Folder size={22} /><span>Kategorije</span></button></nav>
+    <nav className="bottom-nav" aria-label="Mobilna navigacija">
+      <button aria-current={view === 'overview' ? 'page' : undefined} onClick={() => navigate('overview')}><LayoutList size={22} /><span>Pregled</span></button>
+      <button className="add-button" aria-label="Brzo dodaj" aria-haspopup="dialog" onClick={showAddOptions}><Plus size={25} /></button>
+      <button aria-current={view === 'categories' ? 'page' : undefined} onClick={() => navigate('categories')}><Folder size={22} /><span>Kategorije</span></button>
+    </nav>
+    <dialog ref={addDialog} className="edit-dialog quick-panel add-dialog" aria-labelledby="add-heading" closedby="any">
+      <header className="dialog-header">
+        <button className="icon-button" aria-label="Zatvori odabir" onClick={() => addDialog.current?.close()}><X size={21} /></button>
+        <h2 id="add-heading" tabIndex={-1} autoFocus>Što želiš dodati?</h2>
+      </header>
+      <div className="add-options">
+        {addOptions.map(({ kind, label, icon: Icon }) =>
+          <button key={kind} className="inline-add" onClick={() => kind === 'task' ? newTask() : newNote(kind)}>
+            <Icon size={23} />{label}
+          </button>
+        )}
+      </div>
+    </dialog>
 
     {owner && storageOpen && <StoragePanel owner={owner} data={data} offline={device.work} config={device.folder}
       onOffline={device.setWork} onBackup={device.checkBackup} onClose={() => { setStorageOpen(false); pageMenuTrigger.current?.focus() }}

@@ -460,11 +460,13 @@ test('pretvorba ideje čuva isti zapis i nespremljeni opis, a greška omogućuje
   await page.getByRole('region', { name: 'Ideje', exact: true }).getByRole('button', { name: /Trajna ideja/ }).click()
   await page.getByRole('textbox', { name: 'Sadržaj ideje' }).fill('Opis unesen prije pretvorbe')
   state.rejectWrite = true
+  page.once('dialog', dialog => dialog.accept())
   await page.getByRole('button', { name: 'Pretvori u plan', exact: true }).click()
   await expect(page.getByRole('alert')).toContainText('Spremanje nije uspjelo')
   expect(state.notes[0]).toEqual(original)
   await expect(page.getByRole('textbox', { name: 'Sadržaj ideje' })).toContainText('Opis unesen prije pretvorbe')
   state.rejectWrite = false
+  page.once('dialog', dialog => dialog.accept())
   await page.getByRole('button', { name: 'Pretvori u plan', exact: true }).click()
   await expect(page.getByRole('dialog')).toHaveCount(0)
   expect(state.notes).toHaveLength(1)
@@ -488,6 +490,7 @@ test('zastarjela pretvorba ne prepisuje noviju ideju i čuva lokalni unos', asyn
   state.notes[0] = { ...state.notes[0], title: 'Novija ideja', version: 2 }
   const newer = structuredClone(state.notes[0])
   await page.getByRole('textbox', { name: 'Sadržaj ideje' }).fill('Lokalni opis')
+  page.once('dialog', dialog => dialog.accept())
   await page.getByRole('button', { name: 'Pretvori u plan', exact: true }).click()
   await expect(page.getByRole('alert')).toContainText('promijenjena na drugom uređaju')
   await expect(page.getByRole('textbox', { name: 'Sadržaj ideje' })).toContainText('Lokalni opis')
@@ -509,6 +512,7 @@ test('neuspješno povezivanje čuva unos i zaključava editor; ponovni pokušaj 
   let release!: () => void
   state.writeGate = new Promise(resolve => { release = resolve })
   state.rejectWrite = true
+  page.once('dialog', dialog => dialog.accept())
   await page.getByRole('button', { name: 'Stvori povezani zadatak', exact: true }).click()
   await expect(page.getByRole('textbox', { name: 'Sadržaj plana' })).toHaveAttribute('contenteditable', 'false')
   release()
@@ -517,6 +521,7 @@ test('neuspješno povezivanje čuva unos i zaključava editor; ponovni pokušaj 
   expect(state.tasks).toHaveLength(0)
   state.rejectWrite = false
   state.writeGate = null
+  page.once('dialog', dialog => dialog.accept())
   await page.getByRole('button', { name: 'Stvori povezani zadatak', exact: true }).click()
   await expect(page.getByRole('button', { name: 'Otvori povezani zadatak', exact: true })).toBeVisible()
   expect(state.tasks).toHaveLength(1)
@@ -630,9 +635,11 @@ test('ponovni pokušaj iz popisa ponavlja radnju i odgoda obavijesti čuva ručn
   await page.getByLabel('Datum i vrijeme podsjetnika').fill('2099-12-12T10:00')
   await button('Spremi').click()
   state.rejectWrite = true
+  page.once('dialog', dialog => dialog.accept())
   await button('Prikvači u Trenutno: Termin').click()
   await button('Pokušaj ponovno').waitFor()
   state.rejectWrite = false
+  page.once('dialog', dialog => dialog.accept())
   await button('Pokušaj ponovno').click()
   await expect(button('Ukloni iz Trenutno: Termin')).toBeVisible()
   const task = state.tasks[0]
@@ -728,7 +735,17 @@ test('arhiva sortira po trenutku dovršavanja i odgoda iz obavijesti otvara samo
     await page.getByLabel('Naziv zadatka').fill(name)
     await button('Spremi').click()
     await page.getByText(name,{exact:true}).waitFor()
-    if (name!=='Treći') await button('Dovrši zadatak: '+name).click()
+    if (name !== 'Treći') {
+      const complete = button('Dovrši zadatak: ' + name)
+      const before = structuredClone(state.tasks)
+      page.once('dialog', dialog => dialog.dismiss())
+      await complete.click()
+      await expect(complete).toBeEnabled()
+      expect(state.tasks).toEqual(before)
+      page.once('dialog', dialog => dialog.accept())
+      await complete.click()
+      await expect(complete).toHaveCount(0)
+    }
   }
   await page.evaluate(async id=>{
     const cache = await caches.open('trenio-inbox')

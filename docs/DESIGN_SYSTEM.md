@@ -49,7 +49,8 @@ Dopune 19. 12. 2026. u lokalnoj verziji
 - Desktop od 800 px: sažeta bočna navigacija i glavni sadržaj. Bilješke imaju ugodnu širinu za čitanje, bez rastezanja retka preko cijelog ekrana.
 - Danas, Trenutno i Nadolazeće su tabovi unutar Pregleda. Nadolazeće prikazuje raspon od sutra i gumbe 7 dana i 30 dana. Povratak iz obrasca čuva odabrano razdoblje.
 - Red zadatka: checkbox, naziv i samo relevantni metapodaci. Dodatne radnje dostupne su i tipkovnicom i dodirom, ne samo hoverom.
-- Brzo dodavanje prvo traži naziv; datumi, kategorija i prikvačivanje otkrivaju se po potrebi.
+- Gumb + u mobilnoj navigaciji i Brzo dodaj u bočnoj traci otvaraju izbor vrste unosa. Dijalog s četiri gumba u dva stupca na mobitelu je pri dnu zaslona, a na laptopu u sredini. Nakon odabira fokus prelazi na naslov obrasca.
+- Znak Trenio u zaglavlju i bočnoj traci vodi na vrh prikaza Danas. Brze promjene zadatka iz popisa koriste sustavnu potvrdu s nazivom zadatka.
 - Ispod datuma aktivnog zadatka nalazi se izbornik Ponavljanje. Odabir prikazuje sljedeći datum ili raspon i moguću grešku. Red zadatka prikazuje ikonu i učestalost, a nakon dovršetka potvrda navodi sljedeći termin. Ako spremljeni zadatak nije vidljiv u trenutnom tabu Pregleda, potvrda vodi do njegove kategorije.
 - Postavke u izborniku Više mogućnosti → Push obavijesti sadrže jednu kontrolu dozvole za uređaj i opis automatskog rasporeda. Aktivan zadatak ima opcionalni, sažeti odjeljak Dodatni podsjetnik za odabir vremena izvan rasporeda.
 - Editor ima mali skup kontrola i naredbu pretvaranja odlomka u checklistu. Bez izgradnje vlastitog složenog editora.

@@ -1,6 +1,14 @@
 # Trenio — trenutačno stanje
 
-Ažurirano: 19. 12. 2026.
+Ažurirano: 24. 12. 2026.
+
+## Brzo dodavanje, potvrde i početna — 24. 12. 2026.
+
+Lokalno su implementirani odabir vrste sadržaja preko gumba +, povratak na Danas preko znaka Trenio i potvrde brzih promjena zadataka. Potvrda obuhvaća i izmjene povezanih zadataka pri spremanju sadržaja, stvaranje veze i pretvorbu ideje u plan. Widget i pristup današnjim zadacima sa zaključanog zaslona zabilježeni su u ROADMAP.md za kasnije.
+
+Prošli su lint, provjera tipova, build, 42 jedinična testa, 111 UI provjera na 320, 390 i 1366 px, 23 provjere sa simuliranim Supabaseom i offline test probnog builda. Pregledane su snimke izbornika na sve tri širine. Provjereni su fokus, Escape, povratak kroz povijest, zadržavanje kategorije i datuma, odustajanje od potvrde te greške spremanja. Edge se nije pokrenuo u sandboxu pa su provjere preglednika provedene izvan njega. Vite upozorava na glavni JS paket od 528,39 kB, a ProseMirror je tijekom UI provjere prijavio upozorenje o CSS svojstvu white-space.
+
+Promjene nisu objavljene ni isprobane na fizičkom Samsungu. Baza i produkcijski podaci nisu mijenjani.
 
 ## Zadaci, obavijesti i podaci — 19. 12. 2026.
 

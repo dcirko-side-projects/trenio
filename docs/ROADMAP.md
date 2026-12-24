@@ -85,6 +85,11 @@ Provjere se provode tijekom svake faze. Nema obveznih datuma ni potrebe za infra
 
 Unutar dogovorenog funkcionalnog opsega nema preostale planirane razvojne faze. Automatizirane provjere ne zamjenjuju posljednju korisničku provjeru novih tokova. Offline rad, podsjetnici, ponavljanja, privici i automatske kopije zahtijevaju zasebno definiran opseg.
 
+## Za kasniju razradu — 24. 12. 2026.
+
+- [ ] Trenio widget na početnom zaslonu mobitela, poput widgeta za vrijeme ili WhatsApp. Naknadno dogovoriti sadržaj i radnje.
+- [ ] Današnji zadaci na zaključanom zaslonu. Istražiti stalno vidljiv gumb koji otvara popis Danas dok mobitel ostaje zaključan. Prije izvedbe provjeriti mogućnosti Samsunga i dogovoriti koji sadržaj smije biti vidljiv bez otključavanja.
+
 ## Razvoj nakon objave 17. 12. — implementacija 19. 12. 2026.
 
 Ponavljanje zadataka i tab Nadolazeće za 7 ili 30 dana objavljeni su 17. 12. Produkcijska migracija za nadogradnje u nastavku primijenjena je 19. 12.
