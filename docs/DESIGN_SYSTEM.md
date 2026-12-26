@@ -36,6 +36,8 @@ Kontrasti: glavni tekst na pozadini 13,17:1, bijeli tekst glavnog gumba 14,35:1,
 
 ## Prikazi i interakcije
 
+Više mogućnosti → Kalendar otvara dijalog s uputama za Samsung Kalendar, potvrdom Google računa, izborom vrsta i kategorija, vremenom zadnje sinkronizacije s Googleom i ponovnim pokušajem. Status prijenosa ne potvrđuje prikaz na uređaju.
+
 Dopune 19. 12. 2026. u lokalnoj verziji
 
 - Izbornik s tri točke uz zadatak otvara odgodu, uklanjanje odgode i preskakanje termina. Obrazac tjednog zadatka nudi sedam gumba s označenim stanjem i pregled sljedećeg termina.

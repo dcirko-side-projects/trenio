@@ -1,6 +1,40 @@
 # Trenio — trenutačno stanje
 
-Ažurirano: 24. 12. 2026.
+Ažurirano: 26. 12. 2026.
+
+## Produkcijska objava kalendara — 26. 12. 2026.
+
+Google Auth Platform prikazuje In production. Verification Center potvrđuje da odabrane dozvole ne zahtijevaju dodatnu verifikaciju. Vlasnička prijava u Trenio ostaje obavezna. Sve tri izvorne datoteke aktivne funkcije calendar-sync v4 odgovaraju lokalnom kodu. Za obnovu privole izdane tijekom testiranja preostaje povezati isti Google račun nakon objave.
+
+Po odobrenju vlasnika uklonjeni su samo probni zadatak i njegova kategorija, nakon provjere identiteta, verzija i povezanih zapisa. Uključeni su planovi i rokovi za sve kategorije, uključujući buduće i zadatke bez kategorije. Sinkronizacija je završila bez greške. U proširenom tjednom prikazu Google Kalendara potvrđen je broj događaja za oba kalendara i izostanak oba probna događaja.
+
+Cloudflare Pages objava `a23f83d8` dodaje javne stranice o aplikaciji, privatnosti i uvjetima korištenja. Svih 13 objavljenih datoteka odgovara buildu. Svaka javna stranica vraća HTTP 200 bez prijave. Na 320, 390 i 1366 px provjerene su poveznice, tipkovnica i širina prikaza. Nema učitavanja vanjskih resursa na tim stranicama.
+
+Prošli su lint, TypeScript, build, 42 jedinična testa, 111 UI provjera, 26 provjera s probnim backendom, offline test, Deno provjera, tri testa kalendara i izolirana simulacija prijave. U PGliteu je prošlo 12 migracija, 10 SQL provjera i oporavak. Vite i dalje upozorava na glavni JS paket od 535,15 kB. Provjere u Edgeu, provjera Deno ovisnosti iz predmemorije i provjere produkcije provedene su izvan sandboxa.
+
+## Aktivacija kalendara — 26. 12. 2026.
+
+Ponovno je potvrđena objava svih devet datoteka, aktivna funkcija calendar-sync v1 i uspješno pokretanje rasporeda svake dvije minute. Anonimni dohvat četiriju tablica vraća 401. Prošli su lint, TypeScript i build uz upozorenje o veličini paketa, 42 jedinična testa, tri Deno testa kalendara, izolirana simulacija OAuth prijave i Crona te provjere kalendara na 320, 390 i 1366 px s probnim backendom. U PGliteu su prošle sve migracije, SQL provjere i probni oporavak.
+
+Potvrđena je povratna adresa web-klijenta Trenio Calendar. Uz odobrenje vlasnika dodana je druga tajna. Obje su aktivne. ID klijenta i nova tajna spremljeni su u Supabase Edge Secrets i potvrđeni usporedbom kontrolnih zbrojeva.
+
+Funkcija je vraćala 503 jer je CALENDAR_CRON_SECRET u Edge Secrets imao praznu vrijednost. Popunjena je iz postojećeg Vault zapisa istog projekta i potvrđeno je podudaranje. Objavljena je calendar-sync v3 koja pri pokretanju bilježi samo vrstu pogreške konfiguracije. Prošli su Deno provjera tipova, tri testa kalendara i izolirana simulacija prijave. Izravan probni poziv iz baze s postavkama rasporeda i bez povezanog računa vratio je HTTP 200 i ok=true. Neprijavljeni poziv za status vraća 401.
+
+Vlasnik je odobrio Google pristup. Stvarna razmjena tokena i prvi prijenos su uspjeli. Prema odabiru vlasnika uključena je samo kategorija „Proba kalendara 26. 12. 2026.” s jednim aktivnim zadatkom „Provjera prijenosa iz Trenija”. Google Kalendar u pregledniku prikazuje plan 27. 12. u Trenio i rok 28. 12. u Trenio – Rokovi. Poveznica iz događaja otvorila je ispravan obrazac na laptopu. Kad su se datumi izjednačili, Cron je u 20:08 po Zagrebu ostavio samo rok. Dovršavanje i ručno usklađivanje uklonili su događaj. Nakon vraćanja zadatka i početnih datuma potvrđena su oba događaja bez duplikata. U 20:09 revizije su bile usklađene (5/5), bez greške. Zadatak je ostavljen za provjeru na Samsungu, widgetu i u Dotu.
+
+Vlasnik je potvrdio prikaz plana za 27. 12. i roka za 28. 12. u Samsung Kalendaru i na njegovu widgetu te otvaranje zadatka preko poveznice. U Treniju su uključeni planovi i rokovi samo za probnu kategoriju. Vlasnik je povezao Dot s Google Kalendarom i potvrdio da Dot čita oba kalendara, „Trenio” i „Trenio – Rokovi”.
+
+Prva privola izdana je u načinu Testing sa sedmodnevnim ograničenjem tokena za obnovu. Naknadna objava opisana je na vrhu dokumenta.
+
+## Samsung Kalendar preko Google računa — 25. 12. 2026.
+
+Objavljena je prva faza jednosmjernog prijenosa zadataka i rokova, s potvrdom računa i izborom kategorija. U Google Cloudu izrađen je projekt trenio-518816. Potvrđeni su aktivan Google Calendar API, web-klijent Trenio Calendar s povratkom na calendar-sync, tri dozvole i jedan testni korisnik. OAuth je u načinu Testing. Preuzimanje izvorne tajne nije potvrđeno. Potrebno je spremiti ID klijenta i novu tajnu u Supabase Edge Secrets. Do tada povezivanje nije aktivno. Stvarna razmjena tokena, Samsung, widget i Dot nisu provjereni.
+
+Prije migracije lokalna kopija formata 7 u `.local/pre-calendar.json` provjerena je prema kontrolnom zbroju izvora i vraćena u izoliranu bazu. Automatska provjera nije odobrila prijenos kopije na OneDrive. Nakon vježbe s rollbackom primijenjena je migracija `20261225161316_calendar_sync.sql`, u Supabaseu zabilježena kao `20261225163656_calendar_sync`. Ne primjenjivati je ponovno. Otisak svih izvornih redaka i vlasništva prije i poslije migracije je jednak. Sigurnosni savjetnik prikazuje iste vrste i broj nalaza. Anoniman dohvat sve četiri tablice i neovlašteni pozivi funkcije za status i Cron vraćaju 401.
+
+Edge funkcija calendar-sync v1 aktivna je uz ključ šifriranja i zasebnu tajnu za Cron. Raspored trenio-calendar prošao je s nula zahtjeva dok nema aktivne veze. Cloudflare Pages objava 9f79793b iz lokalnog builda potvrđena je usporedbom svih devet javnih datoteka na trenio.pages.dev. Nema novog Git commita ni pusha.
+
+Prošli su lint, provjera tipova, build uz upozorenje na veličinu paketa, 42 Vitest testa, 111 UI provjera, 26 provjera s probnim backendom i offline test. Pregledane su snimke postavki na 320, 390 i 1366 px. Provjere u Edgeu provedene su izvan sandboxa, uključujući završni prolaz na standardnom portu 4186. Prošli su Deno provjera, tri testa kalendara, dodatna izolirana simulacija OAuth i Cron zahtjeva te svih 12 migracija, 10 SQL provjera i oporavak u PGliteu.
 
 ## Brzo dodavanje, potvrde i početna — 24. 12. 2026.
 

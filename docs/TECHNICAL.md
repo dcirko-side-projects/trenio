@@ -1,5 +1,13 @@
 # Trenio — tehnički prijedlog
 
+## Jednosmjerna sinkronizacija kalendara — 25. 12. 2026.
+
+Google OAuth je od 26. 12. u produkciji. Googleov zaslon privole koristi statične stranice `/o-aplikaciji/`, `/privatnost/` i `/uvjeti/` iz direktorija `public`. Te stranice ne pokreću aplikaciju ni Supabase klijent. Povratna adresa ostaje na funkciji calendar-sync. Produkcijski status Googleova klijenta ne mijenja pravila prijave u Trenio.
+
+Migracija `20261225161316_calendar_sync.sql` dodaje tablicu calendar_connections uz RLS i pristup samo za service_role. Privatni okidač nakon pisanja zadatka povećava broj revizije. RPC calendar_tasks u jednom upitu vraća odabrane aktivne zadatke vlasnika s efektivnim datumom i rokom. Završetak sinkronizacije bilježi preuzetu reviziju pa kasnije izmjene ostaju na čekanju. Baza pri spremanju zadatka ne čeka Google.
+
+Edge funkcija calendar-sync provjerava prijavu i is_app_owner, jednokratni OAuth state i PKCE za povratak s Googlea ili zasebnu tajnu za Cron. Vlasnik potvrđuje odabrani Google račun prije prvog prijenosa. Refresh token šifriran je AES-GCM ključem iz Edge secrets. Popis aktivnih događaja uspoređuje se po privatnoj oznaci i ID-u zadatka, uz ETag za izmjene. Sinkronizacija ima dvominutno zaključavanje i najviše 60 promjena po prolazu. Cron svake dvije minute provjerava promjene i obavlja barem dnevno usklađivanje dok je veza aktivna. Upute za postavljanje i testiranje su u README-u.
+
 ## Zadaci, kopije i lokalni rad — 19. 12. 2026.
 
 Jedanaesta migracija `20261219091714_task_workflows_and_recovery.sql` proširuje tasks poljima deferred_until, skipped_at, repeat_weekdays (ISO 1–7) i snooze_at. Okidač prenosi pravilo na jedan novi primjerak nakon dovršenja ili preskakanja. Isporuka preskače arhivu, a snooze_at koristi isti jednosatni prozor kao ručni termin. Istodobni termini šalju jednu obavijest. Stara funkcija brisanja kategorije s jednim argumentom gubi pravo izvršavanja za klijente. Nova traži očekivanu verziju unutar zaključavanja.

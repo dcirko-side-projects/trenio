@@ -1,5 +1,11 @@
 # Trenio — proizvod
 
+## Kalendar — odobrena prva faza, 25. 12. 2026.
+
+Korisnik radi u Samsung Kalendaru. Google račun na mobitelu povezuje dva kalendara, Trenio za planirane dane i Trenio – Rokovi za krajnje rokove. Prijenos je jednosmjeran. Korisnik bira vrste i kategorije. Šalju se naziv, datumi i poveznica na zadatak. Cjelodnevni događaji ostavljaju vrijeme slobodnim i nemaju dodatne podsjetnike. Kod istog datuma prednost ima rok ako je uključen.
+
+Odgoda mijenja planirani dan, a rok ostaje. Arhiviranje, preskakanje i brisanje uklanjaju povezane događaje. Vraćanje zadatka vraća događaje. Za ponavljanje se prikazuje samo aktivni primjerak. Promjene iz kalendara ne mijenjaju zadatke. Prekid veze ostavlja postojeće događaje u Google računu.
+
 Status: početni MVP i stack odobreni 25. 10. 2026. Prijava vlasnika, spremanje i sukob verzija provjereni su kroz stvarnu aplikaciju. Izvoz i probni oporavak podataka prolaze. Hosting je postavljen na https://trenio.pages.dev/; korisnik je potvrdio sva četiri kruga na Samsungu Galaxy S25 Plus i laptopu.
 
 ## Svrha i potvrđeni zahtjevi

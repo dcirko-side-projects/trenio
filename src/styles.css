@@ -336,6 +336,22 @@ input::placeholder{color:var(--muted);opacity:1}
 .inbox-row{padding:10px 0;border-top:1px solid var(--border)}
 .inbox-row small{display:block;color:var(--muted)}
 .popover{min-width:min(224px,86vw)}
+.calendar-panel{max-width:460px;overflow-wrap:anywhere}
+.calendar-content{padding:18px 20px;font-size:14px;line-height:1.5}
+.calendar-content h3{margin:0;font-size:17px}
+.calendar-content p{margin:8px 0 14px}
+.calendar-content .error{margin:12px 0}
+.calendar-account{display:grid;gap:3px;padding:12px 14px;background:var(--canvas);border-radius:10px;margin-bottom:16px}
+.calendar-account small{color:var(--muted)}
+.calendar-content fieldset{margin:0;min-width:0;padding:0;border:0}
+.calendar-content legend{font-weight:650;padding:0}
+.calendar-content label{display:flex;align-items:center;gap:12px;min-height:44px;cursor:pointer}
+.calendar-content input{accent-color:var(--primary);width:18px;height:18px;flex-shrink:0;margin:0}
+.calendar-categories{padding-left:16px;border-left:2px solid var(--border)}
+.calendar-content .primary-button{width:100%}
+.calendar-content details{border-top:1px solid var(--border)}
+.calendar-content summary{padding:12px 0;cursor:pointer;font-weight:600;min-height:44px}
+.calendar-content details p,.calendar-content .quiet{color:var(--muted);font-size:14px}
 @media(max-width:420px){
   .task-row{padding-left:12px;padding-right:2px;gap:2px}
   .task-row .task-check{margin-right:10px}

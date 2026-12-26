@@ -1,0 +1,22 @@
+:root {
+  color: #2a2a2a;
+  background: #f5f5f5;
+  font: 100%/1.6 "DM Sans", system-ui, sans-serif;
+}
+body { max-width: 42rem; margin: auto; padding: 0 clamp(16px, 5vw, 32px) 32px }
+header, footer { display: flex; align-items: center; flex-wrap: wrap; gap: 0 24px }
+header { justify-content: space-between; padding: 20px 0; border-bottom: 1px solid #dedede }
+footer { border-top: 1px solid #dedede; padding-top: 12px }
+a { color: inherit; text-underline-offset: 4px }
+a:focus-visible { outline: 3px solid #e10600; outline-offset: 4px }
+header a, footer a { display: inline-flex; align-items: center; min-height: 44px; font-weight: 600 }
+.brand { font-size: 31px; letter-spacing: -1.8px; text-decoration: none; font-weight: 700 }
+.brand span { color: #e10600 }
+.open { background: #2a2a2a; color: white; border-radius: 9px; padding: 0 16px; text-decoration: none }
+main { margin: clamp(32px, 6vw, 48px) 0 }
+h1, h2 { line-height: 1.2; text-wrap: balance; margin: 0 0 12px }
+h1 { font-size: clamp(29px, 6vw, 36px); letter-spacing: -1px }
+h2 { font-size: 21px; margin-top: 32px }
+p { margin: 0 0 16px }
+.intro { font-size: 18px; color: #505050 }
+time { color: #626262; font-size: 14px }

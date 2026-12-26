@@ -17,6 +17,7 @@ import { dayOfMonth, frequencies, isFrequency, nextDates, recurrenceError, weekd
 import { clearDevice, type Draft } from './deviceStorage'
 import { useDevice } from './useDevice'
 import { StoragePanel } from './StoragePanel'
+import { CalendarPanel } from './CalendarPanel'
 import { clearNotifications, detachPush, notificationItems, pendingSnooze, type NotificationItem } from './notifications'
 
 const NoteEditor = lazy(() => import('./NoteEditor').then(module => ({ default: module.NoteEditor })))
@@ -64,6 +65,7 @@ export function App() {
   const categoryId = selectedCategory && !data.categories.some(c => c.id === selectedCategory) ? undefined : selectedCategory
   const localOnly = !online && !!device.work
   const [storageOpen, setStorageOpen] = useState(false)
+  const [calendar, setCalendar] = useState(() => new URLSearchParams(location.hash.slice(1)).get('calendar'))
   const [localId, setLocalId] = useState<string>()
   const [inbox, setInbox] = useState<NotificationItem[]>([])
   const [newCategory, setNewCategory] = useState('')
@@ -135,7 +137,7 @@ export function App() {
       window.history.replaceState(window.history.state, '', window.location.pathname + window.location.search)
     }
     const task = data.tasks.find(row => row.id === id)
-    if (!task) { setNotice('Zadatak iz podsjetnika više nije dostupan.'); return }
+    if (!task) { setNotice('Zadatak više nije dostupan.'); return }
     const later = await pendingSnooze(id).catch(() => undefined)
     if (later) {
       if (archivedAt(task) || await delayReminder(task, later.until)) await later.clear()
@@ -144,13 +146,14 @@ export function App() {
     if (draft?.item.id === id) return
     if (unsaved && !window.confirm('Odbaciti nespremljene promjene i otvoriti zadatak iz podsjetnika?')) return
     pushSettingsDialog.current?.close()
+    setCalendar(null)
     setStorageOpen(false)
     setCategoryForm(false)
     setNotice('')
     openDraft({ kind: 'task', item: task })
   })
   useEffect(() => {
-    if (!taskPushPublicKey || !session || data === empty || busy || !validTaskId(taskFromPush)) return
+    if (!session || data === empty || busy || !validTaskId(taskFromPush)) return
     const timer = window.setTimeout(() => openTaskFromPush(taskFromPush), 0)
     return () => clearTimeout(timer)
   }, [session, data, busy, taskFromPush])
@@ -171,6 +174,7 @@ export function App() {
     device.reset()
     setRetry(null)
     setLocalId(undefined); setStorageOpen(false); setInbox([]); setCategoryForm(false)
+    setCalendar(null)
     setQuery(''); setNewCategory(''); setCategoryId(undefined); setView('overview'); setTab('today')
     setNotice(''); setSavedDestination(null); setError('')
   })
@@ -556,6 +560,7 @@ export function App() {
               <button onClick={() => navigate('archive')}><Archive size={17} />Arhiva</button>
               {!demo && <>
                 {taskPushPublicKey && <button onClick={() => setPushSettingsOpen(true)}><Bell size={17} />Push obavijesti</button>}
+                <button disabled={busy || data === empty} onClick={() => setCalendar('open')}><CalendarDays size={17} />Kalendar</button>
                 <button onClick={() => void refresh()} disabled={busy || loading}><RefreshCw size={17} />Osvježi</button>
                 <button disabled={busy || data === empty} onClick={() => setStorageOpen(true)}><Folder size={17} />Podaci i kopije</button>
                 <button disabled={busy} onClick={() => void signOut()}><LogOut size={17} />Odjava</button>
@@ -643,6 +648,8 @@ export function App() {
       </div>
     </dialog>
 
+    {owner && calendar && data !== empty && <CalendarPanel categories={data.categories} online={online} result={calendar}
+      close={() => { setCalendar(null); pageMenuTrigger.current?.focus() }} />}
     {owner && storageOpen && <StoragePanel owner={owner} data={data} offline={device.work} config={device.folder}
       onOffline={device.setWork} onBackup={device.checkBackup} onClose={() => { setStorageOpen(false); pageMenuTrigger.current?.focus() }}
       onRestore={async () => { await reloadAfterChange(); setNotice(old => old || 'Kopija je vraćena.') }} />}

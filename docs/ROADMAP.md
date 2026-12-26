@@ -85,6 +85,24 @@ Provjere se provode tijekom svake faze. Nema obveznih datuma ni potrebe za infra
 
 Unutar dogovorenog funkcionalnog opsega nema preostale planirane razvojne faze. Automatizirane provjere ne zamjenjuju posljednju korisničku provjeru novih tokova. Offline rad, podsjetnici, ponavljanja, privici i automatske kopije zahtijevaju zasebno definiran opseg.
 
+## Kalendar — odobrena prva faza, 25. 12. 2026.
+
+- [x] Lokalno pripremiti prijavu, dva kalendara, odabir kategorija, ručno i pozadinsko jednosmjerno usklađivanje.
+- [x] Izraditi projekt i Google OAuth klijenta, objaviti bazu, funkciju, raspored i frontend.
+- [x] Potvrditi povratnu adresu i dodati novu tajnu postojećem Google klijentu (26. 12.).
+- [x] Spremiti ID klijenta i novu tajnu u Supabase Edge Secrets, uskladiti tajnu za Cron s Vaultom i provjeriti poziv iz baze.
+- [x] Povezati stvarni račun i provjeriti oba kalendara s jednom probnom kategorijom. Potvrđeni su ručna i pozadinska sinkronizacija, jednaki datumi, dovršavanje, vraćanje i poveznica na laptopu.
+- [x] Na Samsungu potvrditi oba kalendara na popisu, prikaz plana u aplikaciji i widgetu te otvaranje zadatka iz događaja.
+- [x] Potvrditi prikaz roka za 28. 12. u Samsung Kalendaru.
+- [x] Potvrditi prikaz roka za 28. 12. na widgetu Samsung Kalendara.
+- [x] Povezati Dot s Google Kalendarom. Vlasnik je potvrdio da veza radi.
+- [x] Potvrditi da Dot čita oba kalendara, „Trenio” i „Trenio – Rokovi”.
+- [x] Ukloniti probne zapise i događaje te uključiti planove i rokove svih kategorija, uključujući nove i zadatke bez kategorije.
+- [x] Objaviti javne informacije o aplikaciji i prebaciti Google OAuth u produkciju.
+- [ ] Obnoviti privolu istog Google računa u produkciji i provjeriti nastavak sinkronizacije.
+
+Vrijeme i trajanje, prikaz tuđih događaja, povratni upis i automatizacije Dota ostaju za sljedeće faze.
+
 ## Za kasniju razradu — 24. 12. 2026.
 
 - [ ] Trenio widget na početnom zaslonu mobitela, poput widgeta za vrijeme ili WhatsApp. Naknadno dogovoriti sadržaj i radnje.

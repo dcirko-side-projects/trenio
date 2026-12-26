@@ -2,3 +2,7 @@ project_id = "trenio"
 
 [functions.dispatch-task-push]
 verify_jwt = false
+
+[functions.calendar-sync]
+# OAuth return, Cron secret and authenticated owner calls share this endpoint.
+verify_jwt = false

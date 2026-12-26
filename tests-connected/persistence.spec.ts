@@ -120,6 +120,55 @@ async function setupBackend(page: Page) {
   return state
 }
 
+for (const width of [320, 390, 1366]) test('Samsung Kalendar · odabir, potvrda, greška i odspajanje ' + width, async ({ page }) => {
+  await page.setViewportSize({ width, height: width === 320 ? 740 : 844 })
+  await setupBackend(page)
+  let state = 'off'
+  let fail = true
+  await page.route('**/functions/v1/calendar-sync', async route => {
+    const request = route.request()
+    const headers = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' }
+    if (request.method() === 'OPTIONS') return route.fulfill({ status: 204, headers })
+    const body = request.postDataJSON()
+    if (body.action === 'save') {
+      expect(body).toMatchObject({ approval: 'pending', categories: ['none'], plans: true, deadlines: true })
+      if (fail) { fail = false; return route.fulfill({ status: 503, headers, json: {} }) }
+      state = 'on'
+    }
+    if (body.action === 'disconnect') state = 'off'
+    return route.fulfill({ headers, json: { state, plans: true, deadlines: true, categories: state === 'on' ? ['none'] : null,
+      email: 'test@example.invalid', approval: state === 'confirm' ? 'pending' : null, synced: state === 'on' ? '2026-12-24T11:00:00Z' : null } })
+  })
+  const menu = page.getByLabel('Više mogućnosti', { exact: true })
+  const panel = page.getByRole('dialog', { name: 'Kalendar' })
+  await menu.click()
+  await page.getByRole('button', { name: 'Kalendar', exact: true }).click()
+  await expect(panel.getByText('Poveži Google račun')).toBeVisible()
+  await expect(panel.getByRole('heading', { name: 'Kalendar', exact: true })).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(menu).toBeFocused()
+  state = 'confirm'
+  await page.goto('/#calendar=confirm')
+  await page.reload()
+  await expect(panel.getByText('Potvrdi račun')).toBeVisible()
+  await panel.getByLabel(/Sve kategorije/).uncheck()
+  const save = panel.getByText('Pokreni sinkronizaciju')
+  await expect(save).toBeDisabled()
+  await panel.getByLabel('Bez kategorije').check()
+  await save.click()
+  await expect(panel.getByRole('alert')).toBeVisible()
+  await expect(panel.getByLabel('Bez kategorije')).toBeChecked()
+  await save.click()
+  await expect(panel.getByText('Povezani račun')).toBeVisible()
+  await expect(panel.getByText(/Google je primio/)).toBeVisible()
+  await expect(panel.getByRole('alert')).toHaveCount(0)
+  expect(await panel.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+  await page.screenshot({ path: '.local/calendar-' + width + '.png' })
+  page.once('dialog', dialog => dialog.accept())
+  await panel.getByText('Prekini vezu').click()
+  await expect(panel.getByText('Poveži Google račun')).toBeVisible()
+})
+
 test('mjesečni zadatak čuva unos nakon greške i učitava pravilo nakon osvježavanja', async ({ page }) => {
   const state = await setupBackend(page)
   await page.getByRole('button', { name: 'Dodaj zadatak', exact: true }).click()
@@ -209,7 +258,7 @@ test('push se uključuje jednom u postavkama, a zadatak se sprema samo s rokom',
   await page.goto(`/#task=${state.tasks[0].id}`)
   await expect(page.getByLabel('Naziv zadatka')).toHaveValue('Pripremi dokumente')
   await expect(remindAt).toHaveValue('2099-01-10T09:30')
-  await expect(page).toHaveURL('http://127.0.0.1:4186/')
+  await expect(page).toHaveURL('/')
   await page.screenshot({ path: '.local/ui-review/task-reminder-mobile.png' })
   await remindAt.fill('2099-01-10T10:00')
   await save.click()

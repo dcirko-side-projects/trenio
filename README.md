@@ -12,6 +12,7 @@ Trenio is a mobile-first personal organizer for tasks, notes, ideas, and plans, 
 - Turn lines into plan steps, create linked tasks from saved checkboxes, and keep completion in sync.
 - Convert ideas into plans while preserving their content.
 - Search names, content, and categories without case or accent sensitivity. Enable archive search to include completed or archived items.
+- Sync planned dates and deadlines to two Google calendars, also visible in Samsung Calendar. Edit the original tasks in Trenio.
 - Export current and archived data as JSON.
 
 The hosted app uses a single owner account. Initial sign-in requires internet access. Local development defaults to a clearly marked in-memory demo when Supabase is unconfigured. Demo edits disappear on refresh. Supabase storage checks record versions before accepting changes, so an older edit cannot silently overwrite a newer one.
@@ -43,6 +44,19 @@ Open the URL printed by Vite, usually http://127.0.0.1:5173.
 Apply the task push migration and deploy the `dispatch-task-push` Edge Function with `supabase/config.toml`. Set `TASK_PUSH_PUBLIC_KEY`, `TASK_PUSH_PRIVATE_KEY`, and `TASK_PUSH_CRON_SECRET` as Edge Function secrets. Reuse the VAPID key pair on subsequent deployments to preserve subscriptions. Store the function's full HTTPS URL as `trenio_push_function_url` and the same scheduling secret as `trenio_push_cron_secret` in Vault. Apply `supabase/setup/schedule_task_push.sql`. Set only the public VAPID key as `VITE_TASK_PUSH_PUBLIC_KEY` for the frontend build.
 
 On the phone, open **Više mogućnosti** → **Push obavijesti**, select **Uključi push na ovom uređaju**, and grant permission once. Tasks with a deadline have automatic reminders at 09:00 Europe/Zagreb. An extra reminder is available under **Dodatni podsjetnik** on a task. The most recently enabled device receives the reminders. Verify delivery with Trenio closed and tap the notification to confirm that it opens the task.
+
+### Enable one-way calendar sync
+
+1. For an existing installation without calendar support, test `20261225161316_calendar_sync.sql` on a copy first. Production already records it as `20261225163656_calendar_sync`. Do not reapply it. Keep the existing push schedule.
+2. In Google Cloud enable Google Calendar API. In Google Auth Platform configure an external app, add the owner as a test user and create a Web application OAuth client. Register exactly `https://<project-ref>.supabase.co/functions/v1/calendar-sync` as the redirect URI. Scopes are `openid`, `email` and `https://www.googleapis.com/auth/calendar.app.created`. [Google's testing mode](https://developers.google.com/identity/protocols/oauth2#expiration) expires these refresh tokens after seven days. Review publishing requirements before relying on long-term sync.
+3. Set Edge secrets `GOOGLE_CALENDAR_CLIENT_ID`, `GOOGLE_CALENDAR_CLIENT_SECRET`, `CALENDAR_TOKEN_KEY` (32 random bytes encoded in standard base64) and an independent random `CALENDAR_CRON_SECRET`. Do not put them in Vite, the repository or logs. Keep the wrapping key stable across deployments. `CALENDAR_SITE` defaults to https://trenio.pages.dev without a trailing slash.
+4. Deploy the whole `calendar-sync` function with the project's config. In Vault set `trenio_calendar_url` to the exact redirect URI and `trenio_calendar_cron_secret` to the matching scheduling secret. Run [the Cron setup](supabase/setup/schedule_calendar_sync.sql). Reject anonymous status and invalid Cron requests before enabling sync. Deploy the frontend.
+5. Before linking, check that a GET to the callback without parameters redirects to `/#calendar=cancel`. A redirect to `/#calendar=error` on this empty request indicates incomplete configuration. Check the function startup logs. Verify that the Cron secret is nonempty and matches Vault. A scheduled run with no active connections skips the HTTP call and cannot verify the secret.
+6. On the phone use **Više mogućnosti → Kalendar → Poveži Google račun**. Return to this panel within ten minutes, verify the Google account and choose categories before confirming. Test first with one synthetic category. In Samsung Calendar enable both calendars under that Google account and sync. Verify equal dates, changing a date, completion and restoring. Check the Samsung widget and ask Dot to list both calendars and read the test event if connected separately.
+7. For a production deployment use the public [app description](https://trenio.pages.dev/o-aplikaciji/), [privacy policy](https://trenio.pages.dev/privatnost/) and [terms](https://trenio.pages.dev/uvjeti/) on the deployment's own domain under Branding. Publish the OAuth app under Audience. Reconnect the same account after switching from Testing to obtain a production grant. Confirm both calendars and the category selection.
+8. Disconnecting clears the stored credential and leaves the Google calendars intact. Revoke the grant separately in the Google account if desired. Changes to exported items in another app may be overwritten. Calendar settings and credentials are excluded from backups.
+
+Run `deno check --no-config --no-lock --node-modules-dir=none supabase/functions/calendar-sync/index.ts` and `deno test --no-config --no-lock supabase/tests/calendar.test.ts`. Run the SQL test against an isolated migrated database with an assigned owner and a Supabase-style service role with BYPASSRLS.
 
 ## Checks and build
 
