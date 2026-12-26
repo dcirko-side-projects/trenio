@@ -4,7 +4,9 @@ Ažurirano: 26. 12. 2026.
 
 ## Produkcijska objava kalendara — 26. 12. 2026.
 
-Google Auth Platform prikazuje In production. Verification Center potvrđuje da odabrane dozvole ne zahtijevaju dodatnu verifikaciju. Vlasnička prijava u Trenio ostaje obavezna. Sve tri izvorne datoteke aktivne funkcije calendar-sync v4 odgovaraju lokalnom kodu. Za obnovu privole izdane tijekom testiranja preostaje povezati isti Google račun nakon objave.
+Google Auth Platform prikazuje In production. Verification Center potvrđuje da odabrane dozvole ne zahtijevaju dodatnu verifikaciju. Vlasnička prijava u Trenio ostaje obavezna. Sve tri izvorne datoteke aktivne funkcije calendar-sync v4 odgovaraju lokalnom kodu. Implementacija je objavljena na `origin/main` u commitu `04e741b`.
+
+Vlasnik je nakon objave obnovio Google privolu. U 22:58 po Zagrebu potvrđeni su isti račun i identifikatori oba postojeća kalendara, uključene sve kategorije te usklađene revizije bez pogreške. Nakon ponovljene sinkronizacije broj planova i rokova u Google Kalendaru za tjedan od 27. 12. do 2. 1. odgovara Treniju, bez duplikata ili probnih događaja. Raspored je aktivan svake dvije minute i zadnje pokretanje je uspjelo.
 
 Po odobrenju vlasnika uklonjeni su samo probni zadatak i njegova kategorija, nakon provjere identiteta, verzija i povezanih zapisa. Uključeni su planovi i rokovi za sve kategorije, uključujući buduće i zadatke bez kategorije. Sinkronizacija je završila bez greške. U proširenom tjednom prikazu Google Kalendara potvrđen je broj događaja za oba kalendara i izostanak oba probna događaja.
 

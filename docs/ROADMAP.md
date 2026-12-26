@@ -99,7 +99,7 @@ Unutar dogovorenog funkcionalnog opsega nema preostale planirane razvojne faze. 
 - [x] Potvrditi da Dot čita oba kalendara, „Trenio” i „Trenio – Rokovi”.
 - [x] Ukloniti probne zapise i događaje te uključiti planove i rokove svih kategorija, uključujući nove i zadatke bez kategorije.
 - [x] Objaviti javne informacije o aplikaciji i prebaciti Google OAuth u produkciju.
-- [ ] Obnoviti privolu istog Google računa u produkciji i provjeriti nastavak sinkronizacije.
+- [x] Obnoviti privolu istog Google računa u produkciji i provjeriti nastavak sinkronizacije s oba postojeća kalendara.
 
 Vrijeme i trajanje, prikaz tuđih događaja, povratni upis i automatizacije Dota ostaju za sljedeće faze.
 
