@@ -6,6 +6,8 @@ export type Task = {
   title: string
   categoryId: string | null
   plannedDate: string | null
+  startTime?: string | null
+  durationMinutes?: number | null
   dueDate: string | null
   deferredUntil?: string | null
   skippedAt?: string | null

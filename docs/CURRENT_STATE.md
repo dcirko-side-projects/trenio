@@ -1,6 +1,28 @@
 # Trenio — trenutačno stanje
 
-Ažurirano: 26. 12. 2026.
+Ažurirano: 27. 12. 2026.
+
+## Produkcijska objava četiri nadogradnje — 27. 12. 2026.
+
+Nakon naknadnog zahtjeva vlasnika za nastavak objavljena je Cloudflare Pages verzija 8f1967c1. Svih 13 javnih datoteka na glavnoj i zasebnoj adresi objave odgovara provjerenom buildu. Prije promjena napravljena je kopija formata 7 u .local/pre-scheduling-20261227.json. Kontrolni zbroj i lokalna pohrana u mapi privatnog OneDrivea provjereni su. Udaljena sinkronizacija te kopije nije potvrđena. Oporavak je prošao u izoliranoj bazi s novom migracijom.
+
+Nakon transakcijske vježbe s povratom primijenjena je 20261227092954_calendar_scheduling.sql. Supabase je bilježi kao 20261227095248_calendar_scheduling. Ne primjenjivati je ponovno. Otisak svih izvornih polja zadataka, kategorija, sadržaja i vlasništva ostao je jednak. Prava pristupa za novu tablicu i RPC su provjerena. Vrste i broj nalaza sigurnosnog savjetnika nisu se promijenili. Anoniman dohvat svih pet tablica i pozivi funkcije za status i raspored bez ovlasti vraćaju 401. Registracija i anonimna prijava ostaju isključene.
+
+Svih pet datoteka aktivne funkcije calendar-sync v5 odgovara lokalnoj izvedbi. Ažuriran je postojeći raspored svake dvije minute. Osnovno usklađivanje i uključivanje povratnih promjena i Dota završili su bez greške. Potvrđeni su isti račun i oba kalendara, sve kategorije, oba uključena prekidača u produkcijskom sučelju te dnevni i tjedni pregledi u Google Kalendaru u 8 h po Zagrebu. Početno usklađivanje zadržalo je identitete, nazive i datume planova u razdoblju 27. 12.–26. 1.
+
+Google Auth Platform ima dodane calendar.calendarlist.readonly i calendar.events.readonly. Google potonju dozvolu označava kao osjetljivu i neverificiranu. Vlasnik je odobrio čitanje na istom računu. Zbog prekida potvrde u pregledniku odabir je spremljen izravno u postavkama veze tek nakon provjere identiteta glavnog kalendara. Ponovno otvaranje postavki i provjera baze potvrđuju da je odabran samo glavni kalendar. Jedan probni događaj s tog kalendara prikazan je zasebno u rasponima 7 i 30 dana, bez dupliciranja.
+
+Dot je na zahtjev vlasnika stvorio cjelodnevni zahtjev za 45 minuta koji je postao jedan zadatak s terminom 28. 12. od 8:00 do 8:45. Nakon pomicanja istog događaja na Samsungu početak u 9:00 potvrđen je u Google Kalendaru, bazi i sučelju Trenija. Promjena trajanja u Treniju na 30 minuta dala je završetak u 9:30 u Google Kalendaru. Vlasnik je potvrdio da je Dot pročitao termin u tjednom pregledu.
+
+Uz odobrenje vlasnika uklonjeni su samo probni vanjski događaj i probni zadatak nakon provjere identiteta, verzije i veza. Sinkronizacija je uklonila njegov događaj i stavku iz pregleda. Izostanak probnih zapisa provjeren je u aplikaciji, bazi i kalendarima. Neposredno nakon čišćenja otisak izvornih podataka odgovarao je stanju prije migracije. Naknadne promjene korisničkih podataka ostale su sačuvane. U 15:34 po Zagrebu usklađene su revizije 17/17 bez pogreške. Za 27. 12. do 26. 1. podudaraju se identiteti i termini svih 12 planova i 12 rokova, bez duplikata.
+
+## Četiri nadogradnje kalendara i Dota — lokalno, 27. 12. 2026.
+
+Vlasnik je odabrao lokalnu izvedbu i provjere bez objave. Pripremljeni su sat i trajanje zadataka, čitanje odabranih vanjskih kalendara, povratne izmjene termina i Dot preko Google Kalendara. Kod sukoba prednost ima Trenio. Brisanje događaja ne briše zadatak. Zadano planiranje traje 30 minuta unutar 8–20 h. Pregledi su u Treniju i kao događaji u 8 h svakog dana i ponedjeljkom. Dot nema zasebno zakazane poruke.
+
+Prošli su lint, provjera tipova, build, 43 Vitest testa, 114 UI provjera na 320, 390 i 1366 px, 29 provjera s probnim backendom i offline test. Pregledane su snimke unosa i prikaza događaja. Edge je u sandboxu prekidao pokretanje pa je završni prolaz izveden izvan njega. Vite i dalje upozorava na veličinu glavnog paketa (542,23 kB).
+
+U izoliranom PGliteu prošlo je svih 13 migracija, 11 SQL provjera, probni oporavak i vraćanje kopije s ponavljanjem. Prošli su Deno provjera tipova, osam testova kalendara i dodatna simulacija prijave, odbijanja drugog računa, odabira kalendara, planiranja, nedostupnosti zauzetosti i ponavljanja sinkronizacije. Provjere koriste probne podatke. Migracija 20261227092954_calendar_scheduling.sql, nova funkcija, raspored i frontend nisu objavljeni. Stvarna dodatna privola, Samsung, Google i Dot za nove tokove nisu provjereni. Objavljena verzija ostaje ona od 26. 12.
 
 ## Produkcijska objava kalendara — 26. 12. 2026.
 

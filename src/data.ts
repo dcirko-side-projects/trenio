@@ -9,7 +9,7 @@ export const configurationIncomplete = Boolean(url) !== Boolean(key)
 
 export class VersionConflict extends Error {}
 
-type TaskRow = { repeat_weekdays?: number[] | null; skipped_at?: string | null; deferred_until?: string | null; snooze_at?: string | null; id: string; title: string; category_id: string | null; planned_date: string | null; due_date: string | null; repeat_frequency: NonNullable<Task['recurrence']>['frequency'] | null; repeat_planned_day: number | null; repeat_due_day: number | null; remind_at?: string | null; completed_at: string | null; pinned: boolean; version: number }
+type TaskRow = { start_time?: string | null; duration_minutes?: number | null; repeat_weekdays?: number[] | null; skipped_at?: string | null; deferred_until?: string | null; snooze_at?: string | null; id: string; title: string; category_id: string | null; planned_date: string | null; due_date: string | null; repeat_frequency: NonNullable<Task['recurrence']>['frequency'] | null; repeat_planned_day: number | null; repeat_due_day: number | null; remind_at?: string | null; completed_at: string | null; pinned: boolean; version: number }
 type NoteRow = { kind: 'note' | 'plan' | 'idea'; id: string; title: string; category_id: string | null; body: JSONContent; archived_at: string | null; pinned: boolean; version: number }
 
 async function loadRows<T>(table: 'categories' | 'tasks' | 'notes'): Promise<T[]> {
@@ -37,6 +37,7 @@ export async function loadData(): Promise<Data> {
     tasks: tasks.map(row => ({ id: row.id, title: row.title, categoryId: row.category_id,
       deferredUntil: row.deferred_until, skippedAt: row.skipped_at, snoozeAt: row.snooze_at,
       recurrence: row.repeat_frequency ? { ...(row.repeat_weekdays ? { weekdays: row.repeat_weekdays } : {}), frequency: row.repeat_frequency, plannedDay: row.repeat_planned_day, dueDay: row.repeat_due_day } : null,
+      startTime: row.start_time, durationMinutes: row.duration_minutes,
       plannedDate: row.planned_date, dueDate: row.due_date, remindAt: row.remind_at, completedAt: row.completed_at, pinned: row.pinned, version: row.version })),
     notes: notes.map(row => ({ kind: row.kind ?? 'note', id: row.id, title: row.title, categoryId: row.category_id,
       body: row.body, archivedAt: row.archived_at, pinned: row.pinned, version: row.version })),
@@ -48,6 +49,7 @@ export async function saveRecord(kind: 'task' | 'note', item: Task | Note, owner
   const common = { title: item.title.trim(), category_id: item.categoryId, pinned: item.pinned }
   const payload = 'plannedDate' in item
     ? { ...common, planned_date: item.plannedDate, due_date: item.dueDate,
+      start_time: item.startTime ?? null, duration_minutes: item.durationMinutes ?? null,
       deferred_until: item.deferredUntil ?? null, skipped_at: item.skippedAt ?? null,
       repeat_weekdays: item.recurrence?.weekdays ?? null,
       repeat_frequency: item.recurrence?.frequency ?? null,

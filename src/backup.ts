@@ -1,10 +1,11 @@
+import { validTiming } from '../supabase/functions/_shared/time.ts'
 import type { Data, Note } from './domain'
 import { safeLink } from './domain.ts'
 import { categoryColors, categoryIcons, validateCategory } from './categories.ts'
 import { checklistItems } from './content.ts'
 import { isFrequency, recurrenceError } from './recurrence.ts'
 
-export type Backup = Data & { formatVersion: 7; exportedAt: string; demo: boolean }
+export type Backup = Data & { formatVersion: 8; exportedAt: string; demo: boolean }
 
 function fail(): never { throw new Error('Datoteka nije valjana sigurnosna kopija Trenija.') }
 function record(value: unknown): Record<string, unknown> {
@@ -50,7 +51,7 @@ export function parseBackup(source: string, allowDemo = false): Backup {
   let parsed: unknown
   try { parsed = JSON.parse(source) } catch { fail() }
   const root = record(parsed)
-  if (![1, 2, 3, 4, 5, 6, 7].includes(Number(root.formatVersion)) || typeof root.formatVersion !== 'number' || typeof root.exportedAt !== 'string' || !Number.isFinite(Date.parse(root.exportedAt))) fail()
+  if (![1, 2, 3, 4, 5, 6, 7, 8].includes(Number(root.formatVersion)) || typeof root.formatVersion !== 'number' || typeof root.exportedAt !== 'string' || !Number.isFinite(Date.parse(root.exportedAt))) fail()
   const demo = flag(root.demo)
   if (demo && !allowDemo) throw new Error('Probni podaci nisu sigurnosna kopija stvarne aplikacije.')
   const id = (value: unknown) => {
@@ -77,10 +78,13 @@ export function parseBackup(source: string, allowDemo = false): Backup {
     if (!Number.isInteger(row.version) || Number(row.version) < 1) fail()
     return { id: id(row.id), title: text(row.title, 300), categoryId: category(row.categoryId), pinned: flag(row.pinned), version: Number(row.version) }
   }
-  const extended = root.formatVersion === 7
+  const extended = root.formatVersion >= 7
   const tasks = collection(root.tasks).map(row => {
     if (!extended && (row.deferredUntil != null || row.skippedAt != null)) fail()
-    const task = { ...base(row), plannedDate: date(row.plannedDate), dueDate: date(row.dueDate), completedAt: date(row.completedAt, true),
+    const timed = row.startTime != null || row.durationMinutes != null
+    if (timed && (root.formatVersion !== 8 || !row.plannedDate || !validTiming(row.startTime, row.durationMinutes))) fail()
+    const task = { ...(timed ? { startTime: String(row.startTime), durationMinutes: Number(row.durationMinutes) } : {}),
+      ...base(row), plannedDate: date(row.plannedDate), dueDate: date(row.dueDate), completedAt: date(row.completedAt, true),
       ...(row.deferredUntil != null ? { deferredUntil: date(row.deferredUntil) } : {}),
       ...(row.skippedAt != null ? { skippedAt: date(row.skippedAt, true) } : {}) }
     if (task.skippedAt && task.completedAt) fail()
@@ -113,11 +117,11 @@ export function parseBackup(source: string, allowDemo = false): Backup {
     if (!task || typeof node.attrs?.checked !== 'boolean' || node.attrs.checked !== Boolean(task.completedAt)) throw new Error('Kopija sadrži nevaljanu ili neusklađenu vezu zadatka. Osvježi podatke i ponovi izvoz.')
     linkedTasks.add(target)
   }
-  return { formatVersion: 7, exportedAt: root.exportedAt, demo, categories, tasks, notes }
+  return { formatVersion: 8, exportedAt: root.exportedAt, demo, categories, tasks, notes }
 }
 
 export function createBackup(data: Data, demo: boolean, now = new Date()): Backup {
-  return parseBackup(JSON.stringify({ formatVersion: 7, exportedAt: now.toISOString(), demo, ...data, categories: data.categories.map((row, index) => ({ parentId: null, icon: 'folder', color: categoryColors[0], sortOrder: index, version: 1, ...row })) }), true)
+  return parseBackup(JSON.stringify({ formatVersion: 8, exportedAt: now.toISOString(), demo, ...data, categories: data.categories.map((row, index) => ({ parentId: null, icon: 'folder', color: categoryColors[0], sortOrder: index, version: 1, ...row })) }), true)
 }
 
 // Validate the exact bytes that will be written, including normalized legacy fields.
@@ -158,9 +162,9 @@ select (row->>'id')::uuid, owner.user_id, row->>'name', (row->>'parentId')::uuid
 from pg_temp.trenio_recovery_source source cross join private.app_owner owner,
 jsonb_array_elements(source.payload->'categories') row
 order by row->>'parentId' nulls first, (row->>'sortOrder')::integer, row->>'id';
-insert into ${target}.tasks(id, owner_id, category_id, title, planned_date, due_date, repeat_frequency, repeat_planned_day, repeat_due_day, repeat_weekdays, deferred_until, skipped_at, completed_at, pinned, version)
+insert into ${target}.tasks(id, owner_id, category_id, title, start_time, duration_minutes, planned_date, due_date, repeat_frequency, repeat_planned_day, repeat_due_day, repeat_weekdays, deferred_until, skipped_at, completed_at, pinned, version)
 select (row->>'id')::uuid, owner.user_id, (row->>'categoryId')::uuid, row->>'title',
-(row->>'plannedDate')::date, (row->>'dueDate')::date, row->'recurrence'->>'frequency', (row->'recurrence'->>'plannedDay')::smallint, (row->'recurrence'->>'dueDay')::smallint,
+row->>'startTime', (row->>'durationMinutes')::smallint, (row->>'plannedDate')::date, (row->>'dueDate')::date, row->'recurrence'->>'frequency', (row->'recurrence'->>'plannedDay')::smallint, (row->'recurrence'->>'dueDay')::smallint,
 case when row#>'{recurrence,weekdays}' is not null then array(select jsonb_array_elements_text(row#>'{recurrence,weekdays}')::smallint) end,
 (row->>'deferredUntil')::date, (row->>'skippedAt')::timestamptz, (row->>'completedAt')::timestamptz, (row->>'pinned')::boolean, (row->>'version')::integer
 from pg_temp.trenio_recovery_source source cross join private.app_owner owner,
@@ -200,6 +204,8 @@ do $$ begin
     join ${target}.tasks restored on restored.id = (row->>'id')::uuid
     where restored.title is distinct from row->>'title'
       or restored.category_id is distinct from (row->>'categoryId')::uuid
+      or restored.start_time is distinct from row->>'startTime'
+      or restored.duration_minutes is distinct from (row->>'durationMinutes')::smallint
       or restored.planned_date is distinct from (row->>'plannedDate')::date
       or restored.due_date is distinct from (row->>'dueDate')::date
       or restored.repeat_frequency is distinct from row->'recurrence'->>'frequency'

@@ -4,12 +4,13 @@ import { Buffer } from 'node:buffer'
 export const scope = 'https://www.googleapis.com/auth/calendar.app.created'
 type Client = { id: string; secret: string; redirect: string }
 
-export function authorization(client: Client) {
+export const readScopes = ['calendar.calendarlist.readonly', 'calendar.events.readonly'].map(s => 'https://www.googleapis.com/auth/' + s)
+export function authorization(client: Client, external = false) {
   const state = crypto.randomUUID()
   const verifier = randomBytes(48).toString('base64url')
   const params = new URLSearchParams({
     response_type: 'code', access_type: 'offline', prompt: 'select_account consent',
-    scope: 'openid email ' + scope, client_id: client.id, redirect_uri: client.redirect, state,
+    scope: 'openid email ' + scope + (external ? ' ' + readScopes.join(' ') : ''), client_id: client.id, redirect_uri: client.redirect, state,
     code_challenge_method: 'S256', code_challenge: createHash('sha256').update(verifier).digest('base64url'),
   })
   return { state, verifier, url: 'https://accounts.google.com/o/oauth2/v2/auth?' + params }

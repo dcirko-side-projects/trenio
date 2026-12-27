@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict'
-import { googleCalendar, projectTasks } from '../functions/calendar-sync/calendar.ts'
-import { authorization, scope, tokenBox } from '../functions/calendar-sync/oauth.ts'
+import { googleCalendar, projectTasks, summaries, type Event } from '../functions/calendar-sync/calendar.ts'
+import { authorization, scope, tokenBox, readScopes } from '../functions/calendar-sync/oauth.ts'
+
+import { edits, freeSlot, requests, resumeCommands, plan, type Change } from '../functions/calendar-sync/planning.ts'
 
 const task = { id: 'example', title: 'Ručak', planned: '2027-03-28', due: '2027-10-31' }
 const prefs = { plans: true, deadlines: true, categories: null }
@@ -67,4 +69,86 @@ Deno.test('Google retry after lost response, pagination, update, completion, pre
   assert(await google.reconcile(id, updated, budget()))
   assert(await google.reconcile(id, new Map(), budget()))
   assert.deepEqual(writes, ['POST','PUT','DELETE'])
+})
+
+
+Deno.test('timed tasks preserve Zagreb time, cross DST, keep same-day deadlines and report the current week', () => {
+  const timed = { ...task, due:task.planned, startTime:'01:45', durationMinutes:45, version:2 }
+  const event = projectTasks([timed], prefs, 'plan_calendar', site).get(task.id)!
+  assert.equal(event.start.dateTime,'2027-03-28T00:45:00.000Z')
+  assert.equal(event.end.dateTime,'2027-03-28T01:30:00.000Z')
+  assert.equal(event.transparency,'opaque')
+  const reports = summaries([timed],prefs,task.planned)
+  assert.equal(reports.size,4)
+  assert.equal(reports.get('week-2027-03-22')!.start.dateTime,'2027-03-22T07:00:00.000Z')
+  assert.equal(reports.get('day-2027-03-28')!.start.dateTime,'2027-03-28T06:00:00.000Z')
+  assert.match(reports.get('week-2027-03-22')!.description,/Rok · Ručak/)
+  assert.doesNotMatch(reports.get('week-2027-03-29')!.description,/Ručak/)
+})
+
+Deno.test('inbound edits merge both calendars, refuse stale versions and ignore removed events', () => {
+  const current = { ...task, version:3 }
+  const event = (due:boolean) => ({...projectTasks([current],prefs,due?'due_calendar':'plan_calendar',site).get(task.id)!, id:'x',etag:'etag'})
+  const moved = {...event(false),summary:'Novo',start:{dateTime:'2027-03-29T11:00:00+02:00'},end:{dateTime:'2027-03-29T10:15:00Z'}}
+  const data = {plan_calendar:[moved],due_calendar:[{...event(true),start:{date:'2027-11-02'},end:{date:'2027-11-03'}}]}
+  assert.deepEqual(edits([current],{...prefs,dot:true},data),[{id:task.id,version:3,planned:'2027-03-29',startTime:'11:00',durationMinutes:75,title:'Novo',due:'2027-11-02'}])
+  const postponed = { ...moved, summary:'Odgodi: Ručak' }
+  const [change] = edits([current],{...prefs,dot:true},{...data,plan_calendar:[postponed]})
+  assert.equal(change.defer,true)
+  assert.equal(change.title,undefined)
+  assert.deepEqual(edits([{...current,version:4}],prefs,data),[])
+  assert.deepEqual(edits([current],prefs,{plan_calendar:[],due_calendar:[]}),[])
+  assert.deepEqual(edits([current],prefs,{plan_calendar:[event(false)],due_calendar:[]}),[])
+})
+
+Deno.test('Dot accepts only owner commands and fills gaps without double booking or crossing 20:00',async()=>{
+  const now='2027-04-04T07:00'
+  const owner='me@example.invalid'
+  const cmd: Event = { creator:{email:owner}, id:'a',etag:'v',summary:'Planiraj: Test',start:{date:'2027-04-04'},end:{date:'2027-04-05'} }
+  const events=[cmd,{...cmd,id:'b',summary:'Planiraj 45: Drugi'}, {...cmd,id:'c',summary:'Trenio: Treći'},
+    {...cmd,id:'d',creator:{email:'other@example.invalid'}}, {...cmd,id:'e',attendees:[{}]}]
+  const commands = requests(events,owner,now)
+  assert.equal(commands.length,3)
+  const changes:Change[]=[]
+  const busy=[{id:'ext',calendar:'ext',title:'Busy',busy:true,start:'2027-04-04T08:00',end:'2027-04-04T09:00'}]
+  assert.equal(await plan(commands,[{...task,planned:'2027-04-04',startTime:'09:15',durationMinutes:15}],busy,[],now,
+    async change => { changes.push(change); return 'id-'+change.event }),0)
+  assert.deepEqual(changes.map(c=>[c.title,c.startTime,c.durationMinutes]),[['Treći',null,null],['Test','09:30',30],['Drugi','10:00',45]])
+  assert.equal(requests(events,owner,now).length,0)
+  assert.equal(freeSlot('2027-04-04',30,[],'2027-04-04T19:30'),'19:30')
+  assert.equal(freeSlot('2027-04-04',30,[],'2027-04-04T19:31'),undefined)
+  assert.equal(freeSlot('2027-04-04',30,[{start:'2027-04-04',end:'2027-04-05'}],now),undefined)
+})
+
+Deno.test('optional read scopes, selected external calendars, recurring instances and duplicate filtering',async()=>{
+  const auth = authorization({id:'c',secret:'s',redirect:site},true)
+  for(const s of readScopes) assert(new URL(auth.url).searchParams.get('scope')!.includes(s))
+  const google=googleCalendar('token',(async(input,init)=>{
+    assert.equal(init?.method,'GET')
+    const url=new URL(String(input))
+    if(url.pathname.endsWith('calendarList')) return Response.json({items:[{id:'own'},{id:'ext',summary:'A'}]})
+    assert.equal(url.searchParams.get('singleEvents'),'true')
+    assert.equal(url.searchParams.get('timeMin'),'2027-03-27T23:00:00.000Z')
+    const item={id:'a',iCalUID:'series',start:{date:'2027-03-28'},end:{date:'2027-03-29'}}
+    return Response.json({items:[item,{...item,start:{date:'2027-03-29'},end:{date:'2027-03-30'}},
+      {...item,iCalUID:'other',status:'cancelled'},{...item,iCalUID:'managed',extendedProperties:{private:{source:'trenio-v1'}}}]})
+  }) as typeof fetch)
+  assert.deepEqual(await google.sources(['own']),[{id:'ext',summary:'A'}])
+  assert.equal((await google.agenda(['ext','other'],'2027-03-28',Date.now()+1000)).length,2)
+})
+
+Deno.test('retry adopts an unchanged command after a lost commit response, without creating or deleting other events', async () => {
+  const cmd: Event = { creator:{email:'test@example.invalid'}, id:'a',etag:'v',summary:'Planiraj: Test',start:{date:'2027-04-04'},end:{date:'2027-04-05'} }
+  const edited = { ...cmd, id:'b', etag:'v2' }
+  const events = [cmd,edited]
+  resumeCommands(events, events.map(event => ({event_id:event.id,initial_etag:'v',task_id:task.id})))
+  assert.equal(requests(events,'test@example.invalid','2027-04-04T07:00').length,0)
+  const writes:string[]=[]
+  const google=googleCalendar('token',(async(input,init)=>{
+    assert.equal(new Headers(init!.headers).get('if-match'),'v')
+    writes.push(init!.method + ' ' + new URL(String(input)).pathname)
+    return Response.json({})
+  }) as typeof fetch)
+  assert(await google.reconcile('id',desired,budget(),events))
+  assert.deepEqual(writes,['PUT /calendar/v3/calendars/id/events/a'])
 })

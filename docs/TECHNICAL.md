@@ -1,5 +1,15 @@
 # Trenio — tehnički prijedlog
 
+## Termini i povratni prijenos — objavljeno 27. 12. 2026.
+
+Migracija 20261227092954_calendar_scheduling.sql dodaje start_time i duration_minutes s provjerom para. Ponavljanje prenosi lokalni sat, a trajanje se računa u stvarnim minutama. Dijeljeni modul supabase/functions/_shared/time.ts bira prvi jesenski termin i pomiče nepostojeći proljetni termin za sat unaprijed. Izvoz formata 8 i oba postupka oporavka čuvaju sat i trajanje. Čitač prihvaća i formate 1–7.
+
+Veza je zadano jednosmjerna. Za povratne izmjene raspored provjerava Google svake dvije minute čak i bez nove lokalne revizije. Verzija zadatka putuje kao privatna oznaka. U prvom prolazu događaji bez verzije dobivaju stanje iz Trenija. Oba kalendara čitaju se prije pisanja. Promjene se spajaju po zadatku uz provjeru vlasnika, zaključavanja, odabira, arhive i verzije kroz calendar_change. Isti ETag vrijedi pri povratnom pisanju. Novije revizije ostaju za sljedeći prolaz. Rokovi prihvaćaju samo jedan cijeli dan.
+
+Za Dot se prije pretvaranja događaja u plan u istoj transakciji sprema potvrda u calendar_receipts. Ključ čine vlasnik, kalendar i događaj. Početni ETag omogućuje siguran nastavak nakon prekida bez ponovnog umetanja. Tablica ima RLS i dostupna je samo poslužitelju. Pregledi su prozirni Google događaji bez podsjetnika, a sadržaj je ograničen na 7000 znakova po pregledu.
+
+Odobrenje za čitanje vanjskih kalendara zaseban je OAuth postupak s provjerom identiteta istog računa. Osnovna veza ostaje aktivna tijekom postupka. Dodatne dozvole su calendar.calendarlist.readonly i calendar.events.readonly. Odabir se provjerava prema Googleovu popisu. Funkcija čita pojedinačne termine uključujući ponavljanja i spaja iste iCalUID i početak. Vanjski događaji ostaju u memoriji, bez izvoza i offline pohrane. Postupak provjere i objave opisan je u README-u. Dodatna privola na produkciji potvrđena je 27. 12. za isti račun, uz odabir samo glavnog kalendara.
+
 ## Jednosmjerna sinkronizacija kalendara — 25. 12. 2026.
 
 Google OAuth je od 26. 12. u produkciji. Googleov zaslon privole koristi statične stranice `/o-aplikaciji/`, `/privatnost/` i `/uvjeti/` iz direktorija `public`. Te stranice ne pokreću aplikaciju ni Supabase klijent. Povratna adresa ostaje na funkciji calendar-sync. Produkcijski status Googleova klijenta ne mijenja pravila prijave u Trenio.
@@ -122,7 +132,7 @@ Nadogradnja planova od 28. 10. koristi novu migraciju `202610280001_plans.sql`: 
 
 Prije uvođenja hijerarhije kategorija izvoz je koristio format 4 (ideje su uvele format 3) i polje `kind`; parser prihvaća i formate 1/2/3 (format 1 bez vrste čita kao bilješke). Oporavak novim alatom zahtijeva sve migracije. Zadržavanje nove verzije formata sprječava da stari alat obnovi planove kao obične bilješke. Prije objave nove verzije mora se prvo primijeniti aditivna migracija; stariji otvoreni klijenti trebaju ponovno učitati aplikaciju prije rada s planovima ili izvoza.
 
-- `src/backup.ts` izvozi format 7, prihvaća formate 1–6 i validira tipove, UUID-ove, datume, ponavljanje, verzije, jedinstvenost i veze kategorija te podržane čvorove editora i protokole linkova. Granica je 10 MB. Probni izvoz ne prihvaća se kao prava kopija.
+- `src/backup.ts` izvozi format 8, prihvaća formate 1–7 i validira tipove, UUID-ove, datume, ponavljanje, verzije, jedinstvenost i veze kategorija te podržane čvorove editora i protokole linkova. Granica je 10 MB. Probni izvoz ne prihvaća se kao prava kopija.
 - Izvoz dohvaća svježe podatke kroz postojeći klijent. Ne stvara datoteku ako dohvat ili validacija ne uspiju. To nije transakcijski snapshot istodobnih izmjena na više uređaja.
 - `scripts/prepare-recovery.ts` generira SQL u `.local/`, bez ispisivanja privatnog sadržaja. Alat je provjeren na Nodeu 24 i koristi ugrađeno uklanjanje TypeScript tipova.
 - Zadano se oporavak izvodi nad privremenim klonovima tablica s provjerama i vezama, uz ROLLBACK. Taj put je uspješno izveden na stvarnom izvozu.

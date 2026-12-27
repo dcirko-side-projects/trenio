@@ -19,7 +19,7 @@ describe('sigurnosna kopija', () => {
     expect(parseBackup(JSON.stringify(old)).notes[0].kind).toBe('note')
     const next = backup(); next.notes[0].kind = 'plan'
     const restored = parseBackup(JSON.stringify(next))
-    expect(restored.formatVersion).toBe(7)
+    expect(restored.formatVersion).toBe(8)
     expect(restored.notes[0].kind).toBe('plan')
     expect(recoverySql(restored)).toContain("restored.kind is distinct from row->>'kind'")
     const invalid = JSON.parse(JSON.stringify(next)); invalid.notes[0].kind = 'unknown'
@@ -55,9 +55,20 @@ describe('sigurnosna kopija', () => {
     next.notes[0].body.content![0].content!.push(step)
     expect(() => parseBackup(JSON.stringify(next))).toThrow()
   })
+  it('čuva sat i trajanje, a odbija nevaljane kombinacije i gubitak polja u starijem formatu', () => {
+    const next = backup()
+    expect(parseBackup(JSON.stringify({ ...next, formatVersion: 7 })).tasks).toEqual(data.tasks)
+    const task = { ...next.tasks[0], startTime: '23:50', durationMinutes: 45 }
+    expect(createBackup({ ...data, tasks: [task] }, false).tasks[0]).toEqual(task)
+    expect(() => parseBackup(JSON.stringify({ ...next, tasks: [task], formatVersion: 7 }))).toThrow()
+    for (const invalid of [{ plannedDate: null }, { startTime: '24:00' }, { durationMinutes: null }, { durationMinutes: 0 },
+      { durationMinutes: 1441 }, { startTime: null }, { durationMinutes: 1.5 }]) {
+      expect(() => createBackup({ ...data, tasks: [{ ...task, ...invalid }] }, false)).toThrow()
+    }
+  })
   it('odbija oštećen JSON i nepodržanu verziju formata', () => {
     expect(() => parseBackup('{')).toThrow()
-    expect(() => parseBackup(JSON.stringify({ ...backup(), formatVersion: 8 }))).toThrow()
+    expect(() => parseBackup(JSON.stringify({ ...backup(), formatVersion: 9 }))).toThrow()
   })
   it('čuva izvorne dane ponavljanja i čita format 5 bez ponavljanja', () => {
     const next = backup()

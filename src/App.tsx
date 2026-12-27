@@ -17,6 +17,8 @@ import { dayOfMonth, frequencies, isFrequency, nextDates, recurrenceError, weekd
 import { clearDevice, type Draft } from './deviceStorage'
 import { useDevice } from './useDevice'
 import { StoragePanel } from './StoragePanel'
+import { interval, validTiming } from '../supabase/functions/_shared/time'
+import { AgendaList, useAgenda, visibleEvents } from './Agenda'
 import { CalendarPanel } from './CalendarPanel'
 import { clearNotifications, detachPush, notificationItems, pendingSnooze, type NotificationItem } from './notifications'
 
@@ -66,6 +68,9 @@ export function App() {
   const localOnly = !online && !!device.work
   const [storageOpen, setStorageOpen] = useState(false)
   const [calendar, setCalendar] = useState(() => new URLSearchParams(location.hash.slice(1)).get('calendar'))
+  const agendaView = view === 'overview' && tab !== 'pinned'
+  const schedule = useAgenda(online && remoteData !== empty && !calendar, owner, today, remoteData)
+  const appointments = agendaView ? visibleEvents(schedule.agenda, upcoming ? tomorrow : today, upcoming ? until : today) : []
   const [localId, setLocalId] = useState<string>()
   const [inbox, setInbox] = useState<NotificationItem[]>([])
   const [newCategory, setNewCategory] = useState('')
@@ -298,6 +303,10 @@ export function App() {
   }
   async function persist(kind: 'task' | 'note', item: Task | Note) {
     if ('plannedDate' in item) {
+      if ((item.startTime != null || item.durationMinutes != null) &&
+        (!item.plannedDate || !validTiming(item.startTime, item.durationMinutes))) {
+        throw new Error('Odaberi datum, vrijeme i trajanje od 1 do 1440 minuta.')
+      }
       const problem = recurrenceError(item)
       if (problem) throw new Error(problem)
     }
@@ -598,6 +607,8 @@ export function App() {
         {hasCategory && <><button className="back-button" onClick={() => { setCategoryId(undefined); setExpandedIds([]) }}><ArrowLeft size={17} />Sve kategorije</button>{categoryId && <div className="category-tools"><button className="text-button" disabled={busy} onClick={() => { openCategoryForm(data.categories.find(row => row.id === categoryId)) }}>Uredi kategoriju</button><button className="text-button" disabled={busy} onClick={() => void deleteCategory()}>Izbriši kategoriju</button></div>}</>}
         {hasCategory && categoryId && !data.categories.find(row => row.id === categoryId)?.parentId && <section className="subcategory-nav" aria-label="Podkategorije">{siblings(data.categories, categoryId).map(category => <button className="text-button" key={category.id} onClick={() => setCategoryId(category.id)}><CategoryIcon category={category} />{category.name}</button>)}<button className="text-button" disabled={busy} onClick={() => openCategoryForm(undefined, categoryId)}><Plus size={17} />Nova podkategorija</button></section>}
         {view === 'categories' && !hasCategory ? <CategoryTree data={data} expandedIds={expandedIds} onExpandedChange={setExpandedIds} onOpen={setCategoryId} onAdd={() => openCategoryForm()} /> : <>
+          {agendaView && schedule.failed && <div className="error">Kalendar nije dostupan. <button onClick={schedule.retry}>Ponovi dohvat</button></div>}
+          {agendaView && <AgendaList events={appointments} reports={upcoming ? [] : schedule.agenda?.reports ?? []} />}
           <section aria-label="Zadaci" className="content-section task-list">
             {tasks.length > 0 && <SectionHeading kind="task" label={view === 'archive' ? tasks.some(t => t.skippedAt) ? 'Arhivirani zadaci' : 'Dovršeni zadaci' : 'Zadaci'} count={tasks.length} />}
             {tasks.map(task => <div className="task-row" key={task.id}>
@@ -609,8 +620,8 @@ export function App() {
                   {view === 'search' && archivedAt(task) && <span>Arhivirano</span>}
                   {archivedAt(task) && <span>{task.skippedAt ? 'Preskočeno' : 'Dovršeno'} {new Date(archivedAt(task)!).toLocaleString('hr', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Europe/Zagreb' })}</span>}
                   {task.recurrence && <span><Repeat2 size={12} aria-hidden="true" />{task.recurrence.weekdays?.map(day => weekdayLabels[day - 1]).join(', ') ?? frequencies[task.recurrence.frequency]}</span>}
-                  {task.deferredUntil && <span>Odgođeno do {formatDay(task.deferredUntil)}</span>}
-                  {task.plannedDate && <span><CalendarDays size={12} />Planirano {formatDay(task.plannedDate)}</span>}
+                  {task.deferredUntil && <span>Odgođeno do {formatDay(task.deferredUntil)}{timeLabel(task)}</span>}
+                  {task.plannedDate && <span><CalendarDays size={12} />Planirano {formatDay(task.plannedDate)}{!task.deferredUntil && timeLabel(task)}</span>}
                   {task.dueDate && <span className={task.dueDate < today && !archivedAt(task) ? 'overdue' : ''}><CalendarDays size={12} />Rok {formatDay(task.dueDate)}</span>}
                   {view === 'overview' && tab === 'today' && !task.dueDate && <span>{taskGroup(task, today)}</span>}
                 </small>
@@ -624,7 +635,7 @@ export function App() {
             const label = kind === 'plan' ? 'Planovi' : kind === 'idea' ? 'Ideje' : 'Bilješke'
             return items.length > 0 && <section className={`content-section notes-list content-${kind}`} aria-label={label} key={kind}><SectionHeading kind={kind} label={label} count={items.length} />{items.map(note => <button className="note-row" key={note.id} onClick={() => openDraft({ kind: 'note', item: note })}>{kind === 'plan' ? <ListTodo size={21} /> : kind === 'idea' ? <Lightbulb size={21} /> : <FileText size={21} />}<span>{note.title}<small><CategoryIcon category={data.categories.find(row => row.id === note.categoryId)} size={12} /> {categoryName(note.categoryId)}{note.archivedAt ? ' · Arhivirano ' + new Date(note.archivedAt).toLocaleDateString('hr', {timeZone:'Europe/Zagreb'}) : ''}</small>{kind === 'plan' && <PlanProgress body={note.body} />}</span><ArrowUpRight size={17} /></button>)}</section>
           })}
-          {!tasks.length && !notes.length && !matchingCategories.length && !loading && <div className="empty-state"><Check size={28} /><h2>{view === 'search' ? 'Nema rezultata.' : view === 'archive' ? 'Ovdje čuvamo dovršeno.' : upcoming ? `Nema zadataka u sljedećih ${horizon} dana.` : tab === 'pinned' && view === 'overview' ? 'Važno ti je? Prikvači.' : 'Prostor za ono što slijedi.'}</h2><p>{view === 'search' ? 'Pokušaj s drugim pojmom ili uključi arhivu.' : view === 'archive' ? 'Dovršeni zadaci i arhivirani sadržaj pojavit će se ovdje.' : upcoming ? 'Ovdje se prikazuju zadaci s planiranim datumom ili rokom od sutra.' : tab === 'pinned' && view === 'overview' ? 'Prikvači sadržaj pri uređivanju. Ostale ideje, planove i bilješke pronađi u Kategorijama ili pretragom.' : view === 'categories' ? 'Dodaj zadatak, ideju, plan ili bilješku u ovu kategoriju.' : 'Dodaj zadatak za danas. Ideje, planove i bilješke pronađi u Kategorijama ili pretragom.'}</p></div>}
+          {!appointments.length && !tasks.length && !notes.length && !matchingCategories.length && !loading && <div className="empty-state"><Check size={28} /><h2>{view === 'search' ? 'Nema rezultata.' : view === 'archive' ? 'Ovdje čuvamo dovršeno.' : upcoming ? `Nema zadataka u sljedećih ${horizon} dana.` : tab === 'pinned' && view === 'overview' ? 'Važno ti je? Prikvači.' : 'Prostor za ono što slijedi.'}</h2><p>{view === 'search' ? 'Pokušaj s drugim pojmom ili uključi arhivu.' : view === 'archive' ? 'Dovršeni zadaci i arhivirani sadržaj pojavit će se ovdje.' : upcoming ? 'Ovdje se prikazuju zadaci s planiranim datumom ili rokom od sutra.' : tab === 'pinned' && view === 'overview' ? 'Prikvači sadržaj pri uređivanju. Ostale ideje, planove i bilješke pronađi u Kategorijama ili pretragom.' : view === 'categories' ? 'Dodaj zadatak, ideju, plan ili bilješku u ovu kategoriju.' : 'Dodaj zadatak za danas. Ideje, planove i bilješke pronađi u Kategorijama ili pretragom.'}</p></div>}
           {view !== 'archive' && view !== 'search' && <div className="add-actions" role="group" aria-label="Dodaj sadržaj"><p className="add-label">Dodaj u svoj prostor</p><button className="inline-add add-primary" onClick={newTask}><Plus size={18} />Dodaj zadatak</button><button className="inline-add" onClick={() => newNote()}><FileText size={17} />Nova bilješka</button><button className="inline-add" onClick={() => newNote('plan')}><ListTodo size={17} />Novi plan</button><button className="inline-add" onClick={() => newNote('idea')}><Lightbulb size={17} />Nova ideja</button></div>}
         </>}
       </main>
@@ -649,7 +660,7 @@ export function App() {
     </dialog>
 
     {owner && calendar && data !== empty && <CalendarPanel categories={data.categories} online={online} result={calendar}
-      close={() => { setCalendar(null); pageMenuTrigger.current?.focus() }} />}
+      close={() => { setCalendar(null); void refresh(); pageMenuTrigger.current?.focus() }} />}
     {owner && storageOpen && <StoragePanel owner={owner} data={data} offline={device.work} config={device.folder}
       onOffline={device.setWork} onBackup={device.checkBackup} onClose={() => { setStorageOpen(false); pageMenuTrigger.current?.focus() }}
       onRestore={async () => { await reloadAfterChange(); setNotice(old => old || 'Kopija je vraćena.') }} />}
@@ -694,7 +705,7 @@ export function App() {
           {comparison && comparison !== 'deleted' && <div><strong>{comparison.title}</strong>
             <p>{categoryName(comparison.categoryId)} · {comparison.pinned ? 'Prikvačeno' : 'Nije prikvačeno'}</p>
             {'body' in comparison ? <><p>{comparison.kind === 'plan' ? 'Plan' : comparison.kind === 'idea' ? 'Ideja' : 'Bilješka'} · {comparison.archivedAt ? 'Arhivirano' : 'Aktivno'}</p><p>{contentText(comparison.body)}</p></> :
-              <p>Planirano: {comparison.plannedDate ?? '—'} · Rok: {comparison.dueDate ?? '—'} · {comparison.completedAt ? 'Dovršeno' : 'Aktivno'}{comparison.recurrence && ` · ${frequencies[comparison.recurrence.frequency]}`}</p>}
+              <p>Planirano: {comparison.plannedDate ?? '—'}{timeLabel(comparison)} · Rok: {comparison.dueDate ?? '—'} · {comparison.completedAt ? 'Dovršeno' : 'Aktivno'}{comparison.recurrence && ` · ${frequencies[comparison.recurrence.frequency]}`}</p>}
           </div>}
           <button type="button" className="text-button" disabled={busy || !draft.item.title.trim()} onClick={() => void (async () => {
             const copy = structuredClone(draft.item)
@@ -781,6 +792,14 @@ function TaskActions({ task, disabled, onAction }: { task: Task; disabled: boole
   </>
 }
 
+function timeLabel(task: Task) {
+  if (!task.plannedDate || !task.startTime || !task.durationMinutes) return ''
+  const day = task.deferredUntil ?? task.plannedDate
+  const { start, end } = interval(day, task.startTime, task.durationMinutes)
+  const finish = reminderInput(end)
+  return ' · ' + reminderInput(start).slice(11) + '–' + finish.slice(11) + (finish.slice(0, 10) !== day ? ' (+1 dan)' : '')
+}
+
 function TaskDates({ task, linked, onChange }: { task: Task; linked: boolean; onChange: (patch: Partial<Task>) => void }) {
   const { plannedDate, dueDate, recurrence } = task
   const next = nextDates(task)
@@ -789,7 +808,7 @@ function TaskDates({ task, linked, onChange }: { task: Task; linked: boolean; on
     <div className="date-fields">
       <label>Planirano za<input type="date" value={plannedDate ?? ''} onChange={event => {
         const date = event.target.value || null
-        onChange({ plannedDate: date, deferredUntil: null, recurrence: recurrence && { ...recurrence, plannedDay: dayOfMonth(date) } })
+        onChange({ plannedDate: date, ...(!date && { startTime: null, durationMinutes: null }), deferredUntil: null, recurrence: recurrence && { ...recurrence, plannedDay: dayOfMonth(date) } })
       }} /></label>
       <label>Krajnji rok<input type="date" value={dueDate ?? ''} onChange={event => {
         const date = event.target.value || null
@@ -797,6 +816,19 @@ function TaskDates({ task, linked, onChange }: { task: Task; linked: boolean; on
       }} /></label>
     </div>
     {!archivedAt(task) && <>
+      {plannedDate && <>
+        <label className="check-field"><input type="checkbox" checked={task.startTime != null}
+          onChange={e => onChange(e.target.checked ? { startTime: '09:00', durationMinutes: 30 } : { startTime: null, durationMinutes: null })} />
+          Odredi vrijeme i trajanje</label>
+        {task.startTime != null && <>
+          <div className="date-fields">
+            <label>Početak<input type="time" required value={task.startTime} onChange={e => onChange({ startTime: e.target.value })} /></label>
+            <label>Trajanje (min)<input type="number" inputMode="numeric" min="1" max="1440" required
+              value={task.durationMinutes ?? ''} onChange={e => onChange({ durationMinutes: e.target.value === '' ? null : Number(e.target.value) })} /></label>
+          </div>
+          <p className="quiet">Zagreb{validTiming(task.startTime, task.durationMinutes) && timeLabel(task)}</p>
+        </>}
+      </>}
       <label className="field-label" htmlFor="task-repeat">Ponavljanje</label>
       <select id="task-repeat" value={recurrence?.frequency ?? ''} aria-describedby={recurrence ? 'repeat-help' : undefined}
         onChange={event => onChange({ recurrence: isFrequency(event.target.value)

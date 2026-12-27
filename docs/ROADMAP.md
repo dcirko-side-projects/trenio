@@ -101,7 +101,15 @@ Unutar dogovorenog funkcionalnog opsega nema preostale planirane razvojne faze. 
 - [x] Objaviti javne informacije o aplikaciji i prebaciti Google OAuth u produkciju.
 - [x] Obnoviti privolu istog Google računa u produkciji i provjeriti nastavak sinkronizacije s oba postojeća kalendara.
 
-Vrijeme i trajanje, prikaz tuđih događaja, povratni upis i automatizacije Dota ostaju za sljedeće faze.
+### Četiri nadogradnje — produkcijska objava 27. 12. 2026.
+
+- [x] Vrijeme početka, trajanje, cjelodnevni zadaci, ponavljanje i kopije.
+- [x] Odabir vanjskih kalendara i prikaz događaja u Danas i Nadolazeće.
+- [x] Povratni upis termina s provjerom verzije i očuvanjem zadatka nakon brisanja događaja.
+- [x] Dot preko Google Kalendara, unos, uređivanje, odgoda, slobodan termin i pregledi.
+- [x] Provjeriti kopiju, migraciju, funkciju, raspored, deklaraciju Google dozvola i frontend. Potvrđeni su pregledi u Google Kalendaru.
+- [x] Potvrditi novu privolu, odabir samo glavnog kalendara i prikaz vanjskog događaja za 7 i 30 dana.
+- [x] Potvrditi unos iz Dota i čitanje tjednog pregleda, pomicanje na Samsungu, promjenu trajanja iz Trenija i uklanjanje odobrenih probnih zapisa.
 
 ## Za kasniju razradu — 24. 12. 2026.
 

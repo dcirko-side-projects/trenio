@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
 import { readFile } from 'node:fs/promises'
 import { changeNode, checklistItems, contentText } from '../src/content'
+import { todayInZagreb, addCalendarDays } from '../src/domain'
 import type { Note } from '../src/domain'
 
 type Row = { id: string; title: string; owner_id: string; planned_date: string | null; due_date: string | null; remind_at?: string | null; category_id: string | null; completed_at: string | null; pinned: boolean; version: number }
@@ -109,6 +110,7 @@ async function setupBackend(page: Page) {
         return reply(null, 201)
       }
     }
+    if (url.pathname === '/functions/v1/calendar-sync' && request.postDataJSON().action === 'agenda') return reply({ events: [], reports: [] })
     throw new Error(`Unexpected backend request: ${request.method()} ${url.pathname}`)
   })
   await page.goto('/')
@@ -469,7 +471,7 @@ test('plan se sprema kao plan, ponovno dohvaća i izvozi bez gubitka vrste', asy
   await page.getByRole('button', { name: 'Izvezi podatke', exact: true }).click()
   const download = await downloadEvent
   const payload = JSON.parse(await readFile((await download.path())!, 'utf8'))
-  expect(payload.formatVersion).toBe(7)
+  expect(payload.formatVersion).toBe(8)
   expect(payload.notes[0].kind).toBe('plan')
 })
 
@@ -758,7 +760,7 @@ test('tjedna kopija koristi odabranu mapu, čuva verzije i upozorava na izgublje
     let count = 0
     for await (const handle of folder.values()) if (handle.kind === 'file') {
       const backup = JSON.parse(await (await handle.getFile()).text())
-      if (backup.formatVersion === 7 && !backup.demo) count++
+      if (backup.formatVersion === 8 && !backup.demo) count++
     }
     return count
   })
@@ -806,4 +808,59 @@ test('arhiva sortira po trenutku dovršavanja i odgoda iz obavijesti otvara samo
   await button('Otvori arhivu').click()
   await expect(page.locator('.task-content > span')).toHaveText(['Drugi','Prvi'])
   await expect(page.locator('.task-content').first()).toContainText('Dovršeno')
+})
+
+for (const width of [320,390,1366]) test('raspored, odabir kalendara i Dot ' + width, async ({ page }) => {
+  await page.setViewportSize({ width, height: 844 })
+  const today = todayInZagreb()
+  const state = await setupBackend(page)
+  let settings = { state:'on', plans:true, deadlines:true, categories:null, externalRead:true, email:'owner@example.invalid', externalIds:[] as string[], dot:false }
+  await page.route('**/functions/v1/calendar-sync', async route => {
+    const headers = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' }
+    if (route.request().method() === 'OPTIONS') return route.fulfill({ status:204, headers })
+    const body = route.request().postDataJSON()
+    if (body.action === 'sources') return route.fulfill({ headers, json:{ sources:[{id:'ext',summary:'Obitelj'}] } })
+    if (body.action === 'save') settings = { ...settings, ...body }
+    if (body.action === 'agenda') return route.fulfill({ headers, json:{
+      events:settings.externalIds.length ? [
+        {id:'1',title:'Ručak',start:today+'T13:00',end:today+'T14:00'},
+        {id:'2',title:'Šetnja',start:addCalendarDays(today,1),end:addCalendarDays(today,2)},
+      ] : [], reports:settings.dot ? [{ title:'Dnevni pregled · 0',text:'Nema planova ni rokova.' }] : [],
+    } })
+    return route.fulfill({ headers, json:settings })
+  })
+  await page.getByLabel('Više mogućnosti', { exact:true }).click()
+  await page.getByRole('button', { name:'Kalendar',exact:true }).click()
+  const panel = page.getByRole('dialog')
+  await panel.getByLabel('Prenesi promjene termina u Trenio').check()
+  await panel.getByLabel('Dot i automatsko planiranje').check()
+  await panel.getByText('Ostali Google kalendari').click()
+  await panel.getByLabel('Obitelj').check()
+  expect(await panel.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+  page.once('dialog', d => d.accept())
+  await panel.getByText('Spremi odabir').click()
+  await expect(panel.getByText(/Google je primio/)).toBeVisible()
+  expect(settings).toMatchObject({ writeback:true,dot:true,externalIds:['ext'] })
+  await page.keyboard.press('Escape')
+  await expect(page.getByText('Ručak', { exact:true })).toBeVisible()
+  await expect(page.getByText('Šetnja', { exact:true })).toHaveCount(0)
+  await page.getByText('Dnevni pregled · 0').click()
+  await expect(page.getByText('Nema planova ni rokova.')).toBeVisible()
+  await page.screenshot({path:'.local/schedule-agenda-' + width + '.png'})
+  await page.getByRole('button',{name:'Nadolazeće'}).click()
+  await expect(page.getByText('Šetnja', { exact:true })).toBeVisible()
+  await expect(page.getByText('Ručak', { exact:true })).toHaveCount(0)
+  await page.getByRole('button', { name: 'Dodaj zadatak', exact: true }).click()
+  await page.getByLabel('Naziv zadatka').fill('Ples')
+  await page.getByLabel('Odredi vrijeme i trajanje').check()
+  await page.getByLabel('Početak',{exact:true}).fill('18:15')
+  state.rejectWrite = true
+  const save = page.getByRole('button',{name:'Spremi',exact:true})
+  await save.click()
+  await expect(page.getByRole('alert')).toContainText('Spremanje nije uspjelo')
+  await expect(page.getByLabel('Početak',{exact:true})).toHaveValue('18:15')
+  state.rejectWrite = false
+  await save.click()
+  await expect(page.getByText(/18:15–18:45/)).toBeVisible()
+  expect(state.tasks).toMatchObject([{start_time:'18:15', duration_minutes:30}])
 })

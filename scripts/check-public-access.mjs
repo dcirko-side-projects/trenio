@@ -6,8 +6,8 @@ const key = process.env.VITE_SUPABASE_PUBLISHABLE_KEY
 if (!url || !key) throw new Error('Set the project URL and publishable key in .env first.')
 
 const client = createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } })
-for (const table of ['categories', 'tasks', 'notes', 'calendar_connections']) {
-  const { error, status } = await client.from(table).select(table === 'calendar_connections' ? 'owner_id' : 'id').limit(1)
+for (const table of ['categories', 'tasks', 'notes', 'calendar_connections', 'calendar_receipts']) {
+  const { error, status } = await client.from(table).select(table.startsWith('calendar_') ? 'owner_id' : 'id').limit(1)
   if (!error || ![401, 403].includes(status)) throw new Error(`Anonymous access to ${table} was not denied as expected (HTTP ${status}).`)
   console.log(`PASS: anonymous access to ${table} denied (HTTP ${status}).`)
 }

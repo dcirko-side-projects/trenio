@@ -1,8 +1,11 @@
 import { createClient } from 'npm:@supabase/supabase-js@2.118.0'
 import { timingSafeEqual } from 'node:crypto'
 import { Buffer } from 'node:buffer'
-import { account, authorization, exchange, Reauthorize, scope, tokenBox } from './oauth.ts'
-import { googleCalendar, GoogleError, projectTasks, type Calendar, type Preferences } from './calendar.ts'
+import { account, authorization, exchange, readScopes, Reauthorize, scope, tokenBox } from './oauth.ts'
+import { googleCalendar, GoogleError, projectTasks, summaries, plus, type CalendarTask, type Preferences } from './calendar.ts'
+
+import { edits, plan, requests, resumeCommands, type Change } from './planning.ts'
+import { reminderInput } from '../_shared/time.ts'
 
 const url = Deno.env.get('SUPABASE_URL')!
 const site = Deno.env.get('CALENDAR_SITE') ?? 'https://trenio.pages.dev'
@@ -37,6 +40,7 @@ type Connection = Preferences & {
   owner_id: string; enabled: boolean; email: string | null; account_id: string | null
   approval: string | null; sealed_token: string | null; expires_at: string | null; lease_until: string | null
   plan_calendar: string | null; due_calendar: string | null; revision: number; synced_revision: number
+  external_read: boolean; external_ids: string[]; planning_blocked: number
   synced_at: string | null; failure: string | null
 }
 
@@ -53,7 +57,8 @@ function status(row: Connection | null) {
   return {
     state: pending ? 'confirm' : 'on', email: row.email, approval: pending ? row.approval : null,
     plans: row.plans, deadlines: row.deadlines, categories: row.categories,
-    synced: row.synced_at, waiting: row.revision !== row.synced_revision,
+    writeback: !!row.writeback, dot: !!row.dot, externalRead: !!row.external_read, externalIds: row.external_ids ?? [],
+    blocked: row.planning_blocked ?? 0, synced: row.synced_at, waiting: row.revision !== row.synced_revision,
     busy: !!row.lease_until && row.lease_until > now(), failure: row.failure,
   }
 }
@@ -64,20 +69,35 @@ async function callback(params: URLSearchParams) {
   if (!state || !code) return redirect('cancel')
   // Claim exactly once, before exchanging the short-lived code.
   const { data: row, error } = await connections().update({ oauth_state: null })
-    .eq('oauth_state', state).eq('enabled', false).gt('expires_at', now())
-    .select('owner_id,verifier,account_id').single()
+    .eq('oauth_state', state).gt('expires_at', now())
+    .select('owner_id,verifier,account_id,enabled').single()
   if (error || !row?.verifier) return redirect('error')
   const grant = await exchange(client, {
     grant_type: 'authorization_code', code, code_verifier: row.verifier, redirect_uri: client.redirect,
   })
   if (!grant.refresh_token || !grant.scope?.split(' ').includes(scope)) return redirect('error')
   const identity = await account(grant.access_token)
+  const external = readScopes.every(s => grant.scope?.split(' ').includes(s))
+  if (row.enabled && (row.account_id !== identity.account_id || !external)) return redirect('error')
   const { error: saveError } = await connections().update({
     ...identity, sealed_token: tokenBox(key, row.owner_id, identity.account_id).seal(grant.refresh_token),
-    ...(row.account_id !== identity.account_id ? { plan_calendar: null, due_calendar: null } : {}),
-    approval: crypto.randomUUID(), verifier: null, expires_at: expiry(),
-  }).eq('owner_id', row.owner_id).eq('verifier', row.verifier).eq('enabled', false).select('owner_id').single()
-  return redirect(saveError ? 'error' : 'confirm')
+    ...(row.enabled ? { external_read: true, expires_at: null } : {
+      ...(row.account_id !== identity.account_id ? { plan_calendar: null, due_calendar: null, dot: false, writeback: false } : {}),
+      external_read: false, external_ids: [], approval: crypto.randomUUID(), expires_at: expiry(),
+    }), verifier: null,
+  }).eq('owner_id', row.owner_id).eq('verifier', row.verifier).eq('enabled', row.enabled).select('owner_id').single()
+  return redirect(saveError ? 'error' : row.enabled ? 'sources' : 'confirm')
+}
+
+async function googleFor(row: Connection) {
+  const box = tokenBox(key, row.owner_id, row.account_id!)
+  const grant = await exchange(client, { grant_type: 'refresh_token', refresh_token: box.open(row.sealed_token!) })
+  if (grant.refresh_token) {
+    const { error } = await connections().update({ sealed_token: box.seal(grant.refresh_token) })
+      .eq('owner_id', row.owner_id).eq('sealed_token', row.sealed_token!)
+    if (error) throw error
+  }
+  return googleCalendar(grant.access_token)
 }
 
 async function sync(owner?: string) {
@@ -96,26 +116,76 @@ async function sync(owner?: string) {
 
   const release = { lease: null, lease_until: null }
   try {
-    const box = tokenBox(key, row.owner_id, row.account_id!)
-    const grant = await exchange(client, { grant_type: 'refresh_token', refresh_token: box.open(row.sealed_token!) })
-    if (grant.refresh_token) await save({ sealed_token: box.seal(grant.refresh_token) })
-    const google = googleCalendar(grant.access_token)
-    const snapshot = await admin.rpc('calendar_tasks', { target: row.owner_id })
-    if (snapshot.error || !Array.isArray(snapshot.data)) throw new Error('Missing snapshot')
+    const google = await googleFor(row)
+    async function snapshot(): Promise<CalendarTask[]> {
+      const result = await admin.rpc('calendar_tasks', { target: row.owner_id })
+      if (result.error || !Array.isArray(result.data)) throw new Error('Missing snapshot')
+      return result.data
+    }
     const budget = { left: 60, until: Date.now() + 45000 }
-    for (const field of ['plan_calendar', 'due_calendar'] as Calendar[]) {
-      let id = row[field]
-      if (!id) {
-        id = await google.create(field)
-        await save({ [field]: id })
+    const fields = ['plan_calendar', 'due_calendar'] as const
+    for (const field of fields) {
+      if (!row[field]) {
+        row[field] = await google.create(field)
+        await save({ [field]: row[field] })
       }
-      const events = projectTasks(snapshot.data, row, field, site)
-      if (!await google.reconcile(id, events, budget)) {
+    }
+    const calendars = {
+      plan_calendar: await google.events(row.plan_calendar!, budget.until, row.dot),
+      due_calendar: await google.events(row.due_calendar!, budget.until),
+    }
+    let tasks = await snapshot()
+    let applied = 0
+    const apply = async (change: Change) => {
+      if (Date.now() >= budget.until) throw new Error('Time limit')
+      const result = await admin.rpc('calendar_change', { target: row.owner_id, worker: lease, change })
+      if (result.error) throw result.error
+      if (result.data) applied++
+      return result.data as string | null
+    }
+    if (row.writeback) {
+      for (const change of edits(tasks, row, calendars)) await apply(change)
+      if (applied) tasks = await snapshot()
+    }
+    const local = reminderInput(now())
+    const today = local.slice(0, 10)
+    let blocked = 0
+    let unavailable = false
+    if (row.dot) {
+      const pending = calendars.plan_calendar.filter(e => !e.extendedProperties?.private?.source &&
+        /^(Trenio|Planiraj)(?: \d{1,3})?:/i.test(e.summary ?? ''))
+      for (let i = 0; i < pending.length; i += 50) {
+        const batch = pending.slice(i, i + 50)
+        const receipts = await admin.from('calendar_receipts').select('event_id,initial_etag,task_id')
+          .eq('owner_id', row.owner_id).eq('calendar_id', row.plan_calendar!).in('event_id', batch.map(e => e.id))
+        if (receipts.error) throw receipts.error
+        resumeCommands(batch, receipts.data)
+      }
+      const commands = requests(calendars.plan_calendar, row.email!, local)
+        .filter(c => !c.minutes || c.time.planned <= plus(today, 30))
+      if (commands.length) {
+        // If a selected calendar is unavailable, do not assume the time is free.
+        // Existing tasks and explicit requests can still sync.
+        const busy = commands.some(c => c.minutes)
+          ? await google.agenda(row.external_ids, today, budget.until).catch(() => { unavailable = true; return [] })
+          : []
+        const ready = unavailable ? commands.filter(c => !c.minutes) : commands
+        blocked = await plan(ready, tasks, busy, calendars.plan_calendar, local, apply)
+        tasks = await snapshot()
+      }
+    }
+    for (const field of fields) {
+      const events = projectTasks(tasks, row, field, site)
+      if (row.dot && field === 'plan_calendar') {
+        for (const [id, report] of summaries(tasks, row, today)) events.set(id, report)
+      }
+      if (!await google.reconcile(row[field]!, events, budget, calendars[field])) {
         await save({ ...release, failure: 'partial' })
         return
       }
     }
-    await save({ ...release, failure: null, synced_revision: row.revision, synced_at: now() })
+    // Never acknowledge a later concurrent write. Inbound edits queue a final confirmation pass.
+    await save({ ...release, failure: unavailable ? 'availability' : null, planning_blocked: blocked, synced_revision: row.revision, synced_at: now() })
   } catch (e) {
     const denied = e instanceof Reauthorize || (e instanceof GoogleError && e.status === 401)
     await save({ ...release, failure: denied ? 'reauthorize' : 'retry' })
@@ -151,8 +221,32 @@ Deno.serve(async request => {
     const owner = identity.id
     const row = await read(owner)
     if (body.action === 'status') return reply(status(row))
+    if (body.action === 'agenda') {
+      if (!row?.enabled) return reply({ events: [], reports: [] })
+      const today = reminderInput(now()).slice(0, 10)
+      const events = row.external_read && row.external_ids.length
+        ? await googleFor(row).then(google => google.agenda(row.external_ids, today, Date.now() + 25000)).catch(() => null) : []
+      const reports: { title: string; text: string }[] = []
+      if (row.dot) {
+        const tasks = await admin.rpc('calendar_tasks', { target: owner })
+        if (tasks.error) throw tasks.error
+        const all = [...summaries(tasks.data, row, today).values()]
+        for (const report of [all[0], all[2]]) reports.push({ title: report.summary, text: report.description })
+      }
+      return reply({ unavailable: !events, events: (events ?? []).map(({ id, title, start, end }) => ({ id, title, start, end })), reports })
+    }
+    if (body.action === 'sources' && row?.enabled && row.external_read) {
+      return reply({ sources: await (await googleFor(row)).sources([row.plan_calendar, row.due_calendar]) })
+    }
     if (row?.lease_until && row.lease_until > now()) return reply({}, 409)
 
+    if (body.action === 'authorizeRead' && row?.enabled) {
+      const flow = authorization(client, true)
+      const result = await connections().update({ oauth_state: flow.state, verifier: flow.verifier, expires_at: expiry() })
+        .eq('owner_id', owner).eq('enabled', true).or(available()).select('owner_id').single()
+      if (result.error) return reply({}, 409)
+      return reply({ url: flow.url })
+    }
     if (body.action === 'connect') {
       if (row?.enabled) return reply({}, 409)
       const flow = authorization(client)
@@ -166,16 +260,26 @@ Deno.serve(async request => {
     if (!row) return reply({}, 409)
     if (body.action === 'disconnect') {
       const { error } = await connections().update({
-        enabled: false, sealed_token: null, email: null, approval: null, verifier: null, oauth_state: null,
+        enabled: false, external_read: false, external_ids: [], sealed_token: null, email: null, approval: null, verifier: null, oauth_state: null,
         expires_at: null, synced_at: null, failure: null,
       }).eq('owner_id', owner).or(available()).select('owner_id').single()
       if (error) return reply({}, 409)
       return reply({ state: 'off' })
     }
     if (body.action === 'save') {
-      if (!validSettings(body)) return reply({}, 400)
+      const externalIds = body.externalIds ?? row.external_ids ?? []
+      const writeback = body.writeback ?? row.writeback ?? false
+      const dot = body.dot ?? row.dot ?? false
+      if (!validSettings(body) || typeof writeback !== 'boolean' || typeof dot !== 'boolean' ||
+        (dot && (!writeback || !body.plans || (body.categories && !body.categories.includes('none')))) ||
+        !Array.isArray(externalIds) || externalIds.length > 10 || new Set(externalIds).size !== externalIds.length) return reply({}, 400)
+      if (externalIds.length) {
+        if (!row.enabled || !row.external_read) return reply({}, 403)
+        const options = await (await googleFor(row)).sources([row.plan_calendar, row.due_calendar])
+        if (!externalIds.every(id => options.some(s => s.id === id))) return reply({}, 400)
+      }
       const query = connections().update({
-        enabled: true, plans: body.plans, deadlines: body.deadlines, categories: body.categories,
+        enabled: true, writeback, dot, external_ids: externalIds, plans: body.plans, deadlines: body.deadlines, categories: body.categories,
         approval: null, expires_at: null, synced_revision: 0, failure: null,
       }).eq('owner_id', owner).or(available())
       if (body.approval) query.eq('enabled', false).eq('approval', body.approval).gt('expires_at', now())

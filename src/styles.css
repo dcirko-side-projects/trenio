@@ -361,3 +361,12 @@ input::placeholder{color:var(--muted);opacity:1}
 h1[tabindex="-1"]:focus,#draft-heading:focus,#category-heading:focus{outline:none}
 
 .conflict-panel{margin:12px 20px;padding:12px;background:var(--soft);border-radius:8px;overflow-wrap:anywhere;white-space:pre-wrap}
+
+.agenda{background:var(--surface);border:1px solid var(--border);border-radius:14px;margin:16px 0;overflow-wrap:anywhere}
+.agenda>*{padding:10px 16px}
+.agenda>*+*{border-top:1px solid var(--border)}
+.agenda h2{display:flex;align-items:center;gap:8px;font-size:16px;margin:0;font-weight:650}
+.agenda div{display:grid;gap:3px}
+.agenda details{padding-block:0}
+.agenda summary{cursor:pointer;min-height:44px;padding-block:12px;font-size:14px;font-weight:600}
+.agenda p{white-space:pre-wrap;font-size:14px;line-height:1.55}

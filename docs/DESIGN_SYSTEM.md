@@ -36,6 +36,11 @@ Kontrasti: glavni tekst na pozadini 13,17:1, bijeli tekst glavnog gumba 14,35:1,
 
 ## Prikazi i interakcije
 
+Dopune objavljene 27. 12. 2026.
+
+- Odredi vrijeme i trajanje otvara dva polja ispod datuma i prikaz raspona po Zagrebu. Na 320 px polja su jedno ispod drugog. Red zadatka prikazuje sat uz stvarni dan, uključujući odgodu.
+- Više mogućnosti → Kalendar sadrži zasebne kontrole povratnih promjena, Dota i odabira vanjskih kalendara. Danas prikazuje sklopive preglede. Vanjski događaji imaju zasebnu sekciju bez checkboxa u Danas i Nadolazeće. Neuspješan dohvat dopušta ponovni pokušaj.
+
 Više mogućnosti → Kalendar otvara dijalog s uputama za Samsung Kalendar, potvrdom Google računa, izborom vrsta i kategorija, vremenom zadnje sinkronizacije s Googleom i ponovnim pokušajem. Status prijenosa ne potvrđuje prikaz na uređaju.
 
 Dopune 19. 12. 2026. u lokalnoj verziji
