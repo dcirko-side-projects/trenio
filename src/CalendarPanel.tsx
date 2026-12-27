@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
 import { X } from 'lucide-react'
 import { categoryPath, orderedCategories } from './categories'
-import type { Category } from './domain'
-import { calendarSources, calendarAction, type CalendarAction, type CalendarSettings, type CalendarStatus } from './calendar'
+import { archivedAt, formatDay, type Category, type Task } from './domain'
+import { calendarSources, calendarAction, type CalendarAction, type CalendarChoice, type CalendarSettings, type CalendarStatus } from './calendar'
 
-type Props = { categories: Category[]; online: boolean; result: string; close: () => void }
+type Props = { tasks: Task[]; refresh: () => Promise<void>; categories: Category[]; online: boolean; result: string; close: () => void }
 
-export function CalendarPanel({ categories, online, result, close }: Props) {
+export function CalendarPanel({ categories, tasks, refresh, online, result, close }: Props) {
   const dialog = useRef<HTMLDialogElement>(null)
   const [status, setStatus] = useState<CalendarStatus>()
   const [settings, setSettings] = useState<CalendarSettings>({ plans: true, deadlines: true, categories: null })
@@ -16,7 +16,27 @@ export function CalendarPanel({ categories, online, result, close }: Props) {
   const [error, setError] = useState('')
   const linked = status && status.state !== 'off' ? status : null
   const confirm = linked?.state === 'confirm'
-  const changed = linked && (!!settings.writeback !== !!linked.writeback || !!settings.dot !== !!linked.dot ||
+  const [changes, setChanges] = useState<CalendarChoice[]>([])
+  const firstSelection = linked?.selectionReady === false && !confirm
+  const choices = tasks.filter(task => !archivedAt(task) &&
+    (!settings.categories || settings.categories.includes(task.categoryId ?? 'none')) &&
+    ((settings.plans && (task.deferredUntil || task.plannedDate)) || (settings.deadlines && task.dueDate)))
+    .sort((a, b) => (a.deferredUntil || a.plannedDate || a.dueDate!).localeCompare(b.deferredUntil || b.plannedDate || b.dueDate!))
+  const choiceFor = (task: Task) => changes.find(c => c.id === task.id) ?? {
+    id: task.id, version: task.version, selected: !!task.calendarPlan, dueSelected: !!task.calendarDue,
+  }
+  const count = choices.filter(task => {
+    const choice = choiceFor(task)
+    return (settings.plans && choice.selected && (task.deferredUntil || task.plannedDate)) ||
+      (settings.deadlines && choice.dueSelected && task.dueDate)
+  }).length
+  function selectTask(task: Task, field: 'selected' | 'dueSelected', checked: boolean) {
+    const next = changes.filter(c => c.id !== task.id)
+    const choice = { ...choiceFor(task), [field]: checked }
+    if (choice.selected !== !!task.calendarPlan || choice.dueSelected !== !!task.calendarDue) next.push(choice)
+    setChanges(next)
+  }
+  const changed = linked && (firstSelection || changes.length > 0 || !!settings.writeback !== !!linked.writeback || !!settings.dot !== !!linked.dot ||
     JSON.stringify(settings.externalIds ?? []) !== JSON.stringify(linked.externalIds ?? []) ||
     settings.plans !== linked.plans || settings.deadlines !== linked.deadlines ||
     JSON.stringify(settings.categories) !== JSON.stringify(linked.categories))
@@ -26,12 +46,14 @@ export function CalendarPanel({ categories, online, result, close }: Props) {
 
   async function run(action: CalendarAction) {
     if (action === 'disconnect' && !confirm && !window.confirm('Prekinuti vezu? Postojeći događaji ostaju u kalendaru i više se neće ažurirati.')) return
-    if (action === 'save' && !confirm && changed && !window.confirm('Spremiti odabir? Događaji koje isključiš uklonit će se iz kalendara. Zadaci ostaju u Treniu.')) return
+    if (action === 'save' && !confirm && changed && !window.confirm('Broj odabranih zadataka za kalendar: ' + count + '. Ukloniti ostale događaje iz Trenija i preglede iz kalendara? Svi zadaci i pregledi ostaju u Treniju.')) return
     setBusy(true)
     setError('')
     setMessage('')
     try {
-      const row = await calendarAction(action, action === 'save' ? settings : undefined, linked?.approval)
+      const row = await calendarAction(action, action === 'save' ? { ...settings, selection: changes } : undefined, linked?.approval)
+      if (action === 'save' || action === 'sync') await refresh()
+      setChanges([])
       setStatus(row)
       if (row.state !== 'off') setSettings({ plans: row.plans, deadlines: row.deadlines, categories: row.categories,
         writeback: !!row.writeback, dot: !!row.dot, externalIds: row.externalIds ?? [] })
@@ -42,7 +64,10 @@ export function CalendarPanel({ categories, online, result, close }: Props) {
     } catch {
       setError(action === 'status' ? 'Povezivanje trenutačno nije dostupno. Provjeri vezu ili postavke poslužitelja.'
         : 'Radnja nije potvrđena. Provjeri stanje veze ili pokušaj ponovno.')
-    } finally { setBusy(false) }
+    } finally {
+      setBusy(false)
+      if (action !== 'status') dialog.current?.scrollTo(0, 0)
+    }
   }
 
   useEffect(() => {
@@ -85,8 +110,30 @@ export function CalendarPanel({ categories, online, result, close }: Props) {
         {!!linked.blocked && <p role="status">Zahtjevi bez slobodnog termina ({linked.blocked}) čekaju u kalendaru. Promijeni dan ili trajanje.</p>}
         <fieldset disabled={busy || !online || linked.busy || linked.failure === 'reauthorize'}>
           <legend>Što prikazati</legend>
-          <label><input type="checkbox" checked={settings.plans} onChange={e => setSettings({ ...settings, plans: e.target.checked })} />Trenio · planirani zadaci</label>
-          <label><input type="checkbox" checked={settings.deadlines} onChange={e => setSettings({ ...settings, deadlines: e.target.checked })} />Trenio – Rokovi</label>
+          {firstSelection && <p role="status">Označi što želiš zadržati u kalendaru. Sinkronizacija čeka tvoj prvi odabir.</p>}
+          <details open={firstSelection || confirm || undefined}>
+            <summary>Odabrani zadaci · {count} od {choices.length}</summary>
+            <p>Za svaki zadatak označi plan, rok ili oboje.</p>
+            {choices.length === 0 && <p>Nema aktivnih zadataka s datumom za ove postavke.</p>}
+            <div className="calendar-choices">{choices.map(task => {
+              const planned = task.deferredUntil || task.plannedDate
+              const choice = choiceFor(task)
+              return <div key={task.id} role="group" aria-label={task.title}>
+                <strong>{task.title}</strong>
+                <small>{categoryPath(categories, task.categoryId ?? 'none')}</small>
+                {settings.plans && planned && <label>
+                  <input type="checkbox" checked={choice.selected} onChange={e => selectTask(task, 'selected', e.target.checked)} />
+                  Plan · {formatDay(planned)} {task.startTime}
+                </label>}
+                {settings.deadlines && task.dueDate && <label>
+                  <input type="checkbox" checked={choice.dueSelected} onChange={e => selectTask(task, 'dueSelected', e.target.checked)} />
+                  Rok · {formatDay(task.dueDate)}
+                </label>}
+              </div>
+            })}</div>
+          </details>
+          <label><input type="checkbox" checked={settings.plans} onChange={e => setSettings({ ...settings, plans: e.target.checked })} />Trenio · planirani zadaci (plavo)</label>
+          <label><input type="checkbox" checked={settings.deadlines} onChange={e => setSettings({ ...settings, deadlines: e.target.checked })} />Trenio – Rokovi (crveno)</label>
           <label><input type="checkbox" checked={!settings.categories} onChange={e => setSettings({ ...settings, categories: e.target.checked ? null : [] })} />Sve kategorije, uključujući nove</label>
           {settings.categories && <div className="calendar-categories">{ids.map(id => <label key={id}>
             <input type="checkbox" checked={settings.categories!.includes(id)} onChange={e => setSettings({ ...settings,
@@ -94,14 +141,14 @@ export function CalendarPanel({ categories, online, result, close }: Props) {
             {categoryPath(categories, id)}
           </label>)}</div>}
           {!valid && !settings.dot && <p className="quiet">Odaberi barem jednu vrstu i jednu kategoriju.</p>}
-          <p className="quiet">Google prima naziv, datum, vrijeme i poveznicu zadatka.</p>
+          <p className="quiet">Vrste i kategorije dodatno ograničavaju odabir. Google prima naziv, datum, vrijeme i poveznicu označenog zadatka.</p>
           <label><input type="checkbox" checked={!!settings.writeback} onChange={e => setSettings({ ...settings, writeback: e.target.checked, dot: e.target.checked && settings.dot })} />Prenesi promjene termina u Trenio</label>
           {settings.writeback && <p className="quiet">Pomicanje događaja mijenja zadatak. Kod sukoba vrijedi verzija iz Trenija. Izbrisani događaj vraća se dok je zadatak aktivan.</p>}
           <label><input type="checkbox" checked={!!settings.dot} disabled={!canPlan && !settings.dot} onChange={e => setSettings({ ...settings, dot: e.target.checked })} />Dot i automatsko planiranje</label>
           {!canPlan && <p className="quiet">Za Dot uključi prijenos promjena, planirane zadatke i zadatke bez kategorije.</p>}
           {settings.dot && <div className="calendar-categories">
             <p>U kalendaru Trenio dodaj „Trenio: Naziv” za novi zadatak ili cjelodnevni „Planiraj 45: Naziv” za prvi slobodan termin od 8 do 20 h. Bez broja traži se 30 min. Planiranje pokriva danas i sljedećih 30 dana.</p>
-            <p>Dot može promijeniti naziv i termin plana. Za odgodu bez promjene ponavljanja pomakni događaj i dodaj „Odgodi:” ispred naziva. Dnevni i tjedni pregledi planova i rokova vidljivi su u kalendaru u 8 h, tjedni ponedjeljkom.</p>
+            <p>Dot može promijeniti naziv i termin plana. Za odgodu bez promjene ponavljanja pomakni događaj i dodaj „Odgodi:” ispred naziva. Zadaci uneseni preko Dota ostaju označeni za kalendar. Dnevni i tjedni pregledi ostaju samo u Treniju.</p>
           </div>}
           {!confirm && <details open={result === 'sources' || undefined}>
             <summary>Ostali Google kalendari</summary>
@@ -121,9 +168,9 @@ export function CalendarPanel({ categories, online, result, close }: Props) {
                 {!!settings.externalIds?.length && <button className="text-button" onClick={() => setSettings({ ...settings, externalIds: [] })}>Ukloni odabir kalendara</button>}
               </>}
           </details>}
-          <button className="primary-button" disabled={!valid} onClick={() => run(confirm || changed ? 'save' : 'sync')}>
+          <div className="calendar-save"><button className="primary-button" disabled={!valid} onClick={() => run(confirm || changed ? 'save' : 'sync')}>
             {confirm ? 'Pokreni sinkronizaciju' : changed ? 'Spremi odabir' : 'Sinkroniziraj sada'}
-          </button>
+          </button></div>
         </fieldset>
         {(linked.busy || error) && <button className="text-button" disabled={busy || !online} onClick={() => run('status')}>Provjeri stanje</button>}
         <button className="text-button" disabled={busy || !online || linked.busy} onClick={() => run('disconnect')}>{confirm ? 'Odustani' : 'Prekini vezu'}</button>
@@ -132,6 +179,7 @@ export function CalendarPanel({ categories, online, result, close }: Props) {
       <details>
         <summary>Kako ih prikazati na Samsungu?</summary>
         <p>U Samsung Kalendaru otvori izbornik → Upravljanje kalendarima. Pod povezanim Google računom uključi Trenio i Trenio – Rokovi. U izborniku dodirni Sinkroniziraj sada.</p>
+        <p>Ako su obje boje iste, u Samsung Kalendaru otvori Postavke → Upravljanje kalendarima. Dodirni naziv „Trenio” i odaberi plavu, zatim „Trenio – Rokovi” i odaberi crvenu.</p>
         <p>Ako ih nema, u postavkama telefona provjeri je li uključena sinkronizacija kalendara za taj Google račun.</p>
       </details>
     </div>

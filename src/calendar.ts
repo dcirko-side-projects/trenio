@@ -1,9 +1,10 @@
 import { supabase } from './data'
 
-export type CalendarSettings = { plans: boolean; deadlines: boolean; categories: string[] | null; writeback?: boolean; dot?: boolean; externalIds?: string[] }
+export type CalendarChoice = { id: string; version: number; selected: boolean; dueSelected: boolean }
+export type CalendarSettings = { selection?: CalendarChoice[]; plans: boolean; deadlines: boolean; categories: string[] | null; writeback?: boolean; dot?: boolean; externalIds?: string[] }
 export type CalendarStatus = { state: 'off' } | CalendarSettings & {
   state: 'confirm' | 'on'; approval: string | null; email: string
-  externalRead?: boolean; blocked?: number
+  selectionReady?: boolean; externalRead?: boolean; blocked?: number
   synced: string | null; waiting: boolean; busy: boolean; failure: 'retry' | 'reauthorize' | 'partial' | 'availability' | null
 }
 export type CalendarAction = 'status' | 'sync' | 'disconnect' | 'authorizeRead' | 'connect' | 'save'
@@ -17,7 +18,7 @@ export async function calendarAction(action: CalendarAction, settings?: Calendar
       return { state: 'off' }
     }
   }
-  if (error || !['off', 'on', 'confirm'].includes(data?.state)) throw new Error('Calendar unavailable')
+  if (error || !['off', 'on', 'confirm'].includes(data?.state)) throw new Error('Sinkronizacija nije potvrđena. Provjeri vezu ili otvori postavke kalendara.')
   return data
 }
 

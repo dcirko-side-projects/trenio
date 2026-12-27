@@ -6,6 +6,8 @@ export type Task = {
   title: string
   categoryId: string | null
   plannedDate: string | null
+  calendarPlan?: boolean
+  calendarDue?: boolean
   startTime?: string | null
   durationMinutes?: number | null
   dueDate: string | null
@@ -18,6 +20,14 @@ export type Task = {
   pinned: boolean
   version: number
 }
+// Older offline drafts and v9 backups held a single flag for both dates.
+export function splitCalendarChoice<T extends Pick<Task, 'plannedDate' | 'deferredUntil' | 'dueDate'>>(task: T & { calendarSelected?: boolean }) {
+  const { calendarSelected, ...rest } = task
+  if (calendarSelected === undefined) return rest
+  return { ...rest, calendarPlan: calendarSelected && !!(task.deferredUntil || task.plannedDate),
+    calendarDue: calendarSelected && !!task.dueDate }
+}
+
 export type Note = {
   kind: 'note' | 'plan' | 'idea'
   id: string

@@ -2,6 +2,20 @@
 
 Ažurirano: 27. 12. 2026.
 
+## Zasebni odabiri plana i roka — objavljeno 27. 12. 2026.
+
+Vlasnik je potvrdio rad prethodne verzije. Na trenio.pages.dev objavljena je verzija f624067f. Svih 13 datoteka na obje adrese podudara se s buildom. Supabase je migraciju 20261227201812_calendar_plan_and_deadline.sql zabilježio kao 20261227202303_calendar_plan_and_deadline. Ne primjenjivati je ponovno. Svih pet datoteka aktivne funkcije calendar-sync v7 odgovara lokalnoj izvedbi. U 21:24 po Zagrebu prošlo je prvo redovno usklađivanje bez greške. Otisci izvornih podataka i odabira za postojeće datume ostali su jednaki.
+
+Prošli su lint, TypeScript, build, 44 Vitest testa, 114 UI provjera, 35 provjera sa simuliranim backendom, offline test, Deno provjera, 11 testova kalendara i simulacija prijave, kalendara i Dota. Pregledane su snimke obrasca i zajedničkog popisa na mobitelu i laptopu. U izoliranom PGliteu prošlo je 15 migracija, 12 SQL provjera, oporavak i migracija popunjene baze s povratom transakcije na prethodno provjerenoj lokalnoj kopiji. Anonimni dohvat pet tablica i pozivi bez ovlasti vraćaju 401. Provjereni su RLS, prava pristupa i nepromijenjene vrste i broj sigurnosnih nalaza. Vite i dalje upozorava na glavni paket od 548,15 kB. Pojedinačne kombinacije odabira nisu isprobane na fizičkom Samsungu.
+
+## Ručni odabir zadataka za kalendar — objavljeno 27. 12. 2026.
+
+Objavljena je verzija d7b71020 na trenio.pages.dev. Svih 13 datoteka na obje adrese odgovara buildu. Prije promjena vlasnik je odobrio lokalnu kopiju formata 8 u .local/pre-selection-20261227.json. Kontrolni zbroj, oporavak, migracija popunjene izolirane baze i povrat transakcije prošli su provjeru. Supabase je migraciju 20261227151529_calendar_selection.sql zabilježio kao 20261227153044_calendar_selection. Ne primjenjivati je ponovno. Otisak svih izvornih polja zadataka, kategorija, sadržaja i vlasništva ostao je jednak.
+
+Svih pet datoteka aktivne funkcije calendar-sync v6 odgovara lokalnom kodu. RLS i prava novog RPC-a su provjereni. Vrste i broj sigurnosnih nalaza ostali su jednaki. Anonimni dohvat svih pet tablica te status, sync i run bez ovlasti vraćaju 401. Registracija i anonimna prijava ostaju isključene. U 16:32 po Zagrebu raspored je uspješno preskočio poziv. Veza je aktivna i čeka prvi odabir. Postojeći događaji i pregledi do tada ostaju na mjestu.
+
+Prošli su lint, TypeScript, build, 44 Vitest testa, 114 UI provjera, 32 provjere sa simuliranim backendom i offline test. Pregledane su snimke početne i odabira na mobitelu i laptopu. Nakon zastoja u sandboxu provjere Edgea provedene su izvan njega. Prošli su 14 migracija i 12 SQL provjera u PGliteu, Deno provjera tipova, 10 testova i izolirana simulacija kalendara i Dota. Vite upozorava na glavni paket od 546,64 kB. Stvarni prijenos nakon prvog odabira i boje na fizičkom Samsungu još nisu provjereni.
+
 ## Produkcijska objava četiri nadogradnje — 27. 12. 2026.
 
 Nakon naknadnog zahtjeva vlasnika za nastavak objavljena je Cloudflare Pages verzija 8f1967c1. Svih 13 javnih datoteka na glavnoj i zasebnoj adresi objave odgovara provjerenom buildu. Prije promjena napravljena je kopija formata 7 u .local/pre-scheduling-20261227.json. Kontrolni zbroj i lokalna pohrana u mapi privatnog OneDrivea provjereni su. Udaljena sinkronizacija te kopije nije potvrđena. Oporavak je prošao u izoliranoj bazi s novom migracijom.

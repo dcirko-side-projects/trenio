@@ -2,12 +2,14 @@
 
 ## Kalendar i Dot — objavljeno 27. 12. 2026.
 
-- Zadaci s planiranim datumom mogu imati početak po Zagrebu i trajanje od 1 do 1440 minuta. Bez vremena ostaju cjelodnevni. Rok je uvijek cjelodnevan. Termin i rok na isti dan prikazuju se zasebno ako je zadan sat.
+- Gumb Sinkroniziraj u Pregledu izravno pokreće usklađivanje. Prvi put otvara odabir postojećih zadataka. Do potvrde postojeći događaji ostaju na mjestu, a prijenos zadataka u oba smjera i obrada zahtjeva Dota čekaju.
+- Samo ručno označeni zadaci s datumom ulaze u kalendar. Novi zadaci u Treniju zadano su isključeni. Plan (plavo) i rok (crveno) označavaju se zasebno u obrascu zadatka ili zajedničkom popisu, uz postojeće filtre vrsta i kategorija. Uklanjanje pojedine oznake ili datuma uklanja samo odgovarajući događaj. Ponavljanje prenosi oba odabira. Izričit unos preko Dota u kalendaru označava samo plan.
+- Zadaci s planiranim datumom mogu imati početak po Zagrebu i trajanje od 1 do 1440 minuta. Bez vremena ostaju cjelodnevni. Rok je uvijek cjelodnevan. Ako su označeni i plan i rok, oba se prikazuju čak i istog dana, s vremenom ili bez njega.
 - Danas i Nadolazeće prikazuju vanjske događaje iz najviše deset odabranih Google kalendara. Potrebna je dodatna privola istog računa. Događaji se ne spremaju kao zadaci, a dva Trenio kalendara izostavljena su iz izbora.
 - Povratni prijenos posebno se uključuje. Pomicanje plana prenosi datum, početak i trajanje, a pomicanje roka prenosi datum. Kod sukoba vrijedi verzija iz Trenija. Brisanje događaja ne briše zadatak. Aktivni događaj ponovno nastaje pri usklađivanju. Nevaljan raspon ponavljanja ostaje kakav je u Treniju.
 - Dot koristi račun vlasnika i kalendar Trenio. Potrebni su aktivni planovi, prijenos promjena i uključena kategorija Bez kategorije. Jednostavan događaj vlasnika bez gostiju ili ponavljanja s naslovom „Trenio: Kupnja” stvara zadatak Kupnja. Promjena naziva plana mijenja zadatak. Za odgodu bez izmjene izvornog rasporeda treba pomaknuti plan i u istoj izmjeni dodati „Odgodi:” ispred naslova.
-- Cjelodnevni „Planiraj: Kupnja” traži 30 minuta, a „Planiraj 45: Kupnja” traži 45 minuta. Prvi slobodan termin između 8 i 20 h traži se u koracima od pet minuta na dan zahtjeva, od danas do 30 dana unaprijed. Računaju se vidljivi planovi s vremenom i zauzetost odabranih kalendara. Ako nema mjesta ili dohvat zauzetosti ne uspije, zahtjev ostaje u kalendaru.
-- Danas s uključenim Dotom sadrži sažetke aktivnih planova i rokova za danas i tekući tjedan. U kalendaru su pregledi za danas i sutra u 8 h te ovaj i sljedeći ponedjeljak u 8 h. Ne zauzimaju termin. Vanjski događaji ne ulaze u sažetke. Slanje poruka u aplikaciji Dot nije uključeno.
+- Cjelodnevni „Planiraj: Kupnja” traži 30 minuta, a „Planiraj 45: Kupnja” traži 45 minuta. Prvi slobodan termin između 8 i 20 h traži se u koracima od pet minuta na dan zahtjeva, od danas do 30 dana unaprijed. Računaju se i neoznačeni planovi s vremenom u uključenim kategorijama i zauzetost odabranih kalendara. Ako nema mjesta ili dohvat zauzetosti ne uspije, zahtjev ostaje u kalendaru.
+- Danas s uključenim Dotom sadrži sažetke aktivnih planova i rokova za danas i tekući tjedan. Pregledi uključuju i neoznačene zadatke iz odabranih kategorija. Ostaju samo u Treniju. Vanjski događaji ne ulaze u sažetke. Slanje poruka u aplikaciji Dot nije uključeno.
 
 ## Kalendar — odobrena prva faza, 25. 12. 2026.
 

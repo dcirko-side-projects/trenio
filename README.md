@@ -12,7 +12,7 @@ Trenio is a mobile-first personal organizer for tasks, notes, ideas, and plans, 
 - Turn lines into plan steps, create linked tasks from saved checkboxes, and keep completion in sync.
 - Convert ideas into plans while preserving their content.
 - Search names, content, and categories without case or accent sensitivity. Enable archive search to include completed or archived items.
-- Sync planned dates and deadlines to two Google calendars, also visible in Samsung Calendar. Optionally enable timed plans, inbound edits, external events and Dot commands in the calendar panel.
+- Sync selected tasks and their deadlines to two Google calendars, also visible in Samsung Calendar. Optionally enable timed plans, inbound edits, external events and Dot commands in the calendar panel.
 - Export current and archived data as JSON.
 
 The hosted app uses a single owner account. Initial sign-in requires internet access. Local development defaults to a clearly marked in-memory demo when Supabase is unconfigured. Demo edits disappear on refresh. Supabase storage checks record versions before accepting changes, so an older edit cannot silently overwrite a newer one.
@@ -47,11 +47,15 @@ On the phone, open **Više mogućnosti** → **Push obavijesti**, select **Uklju
 
 ### Calendar setup
 
+Production records the split selection migration as 20261227202303_calendar_plan_and_deadline. Do not reapply it. On other installations apply 20261227201812_calendar_plan_and_deadline.sql after the selection migration, then deploy the updated function and frontend. Existing selections are inherited for both dates.
+
+Production records the selection migration as 20261227153044_calendar_selection. Do not reapply it. On other installations apply 20261227151529_calendar_selection.sql after scheduling, with sync paused during the upgrade. Deploy calendar-sync with the shared time module and update the named Cron job before resuming. Use **Sinkroniziraj** on the overview to confirm the first selection. Until then both directions of task sync are paused. New tasks default to off. Under **Prikaži u kalendaru**, select **Planirani zadatak**, **Rok**, both or neither. Both events can share the same day.
+
 The scheduling changes were deployed on 27 December. Production records the migration as `20261227095248_calendar_scheduling`. Do not reapply it. Existing systems need a validated backup and a rehearsal before applying `20261227092954_calendar_scheduling.sql`. Deploy the function with its shared time module, rerun the named Cron setup to poll inbound changes, then deploy the frontend. The default configuration stays outbound only. Complete a successful sync before testing inbound edits so events carry the task version.
 
 For optional external calendars configure [Google's read scopes](https://developers.google.com/workspace/calendar/api/auth) `calendar.calendarlist.readonly` and `calendar.events.readonly` in addition to the base scopes. Review Google consent requirements before release. In the calendar panel authorize the same account, select calendars and save. Check the owner-only agenda and verify that the two managed calendars are excluded.
 
-Enable writeback, plans and uncategorized tasks before enabling Dot. Ask Dot to create an event named `Trenio: Test` in the Trenio calendar, or an all-day `Planiraj 45: Test` on a day within the next 30 days. Use a simple owner-created event without guests. Move the resulting plan and add `Odgodi:` before its title in the same edit to defer it without rescheduling the series. Verify a single task, both report events, and the absence of duplicates after a second sync. Dot reads reports through Google Calendar. No Dot messages are scheduled.
+Enable writeback, plans and uncategorized tasks before enabling Dot. Ask Dot to create an event named `Trenio: Test` in the Trenio calendar, or an all-day `Planiraj 45: Test` on a day within the next 30 days. Use a simple owner-created event without guests. Move the resulting plan and add `Odgodi:` before its title in the same edit to defer it without rescheduling the series. Verify a single task, both in-app reports and the absence of duplicates after a second sync. Reports stay in Trenio. No Dot messages are scheduled.
 
 Production was checked on 27 December with only the primary external calendar selected. The owner granted the additional read scopes. Google marks `calendar.events.readonly` as sensitive and unverified. A Dot request produced a single timed task. A Samsung move reached Trenio and an edited duration reached Google. The owner confirmed that Dot read the weekly report. Both temporary test entries were removed.
 
@@ -62,9 +66,9 @@ Production was checked on 27 December with only the primary external calendar se
 3. Set Edge secrets `GOOGLE_CALENDAR_CLIENT_ID`, `GOOGLE_CALENDAR_CLIENT_SECRET`, `CALENDAR_TOKEN_KEY` (32 random bytes encoded in standard base64) and an independent random `CALENDAR_CRON_SECRET`. Do not put them in Vite, the repository or logs. Keep the wrapping key stable across deployments. `CALENDAR_SITE` defaults to https://trenio.pages.dev without a trailing slash.
 4. Deploy the whole `calendar-sync` function with the project's config. In Vault set `trenio_calendar_url` to the exact redirect URI and `trenio_calendar_cron_secret` to the matching scheduling secret. Run [the Cron setup](supabase/setup/schedule_calendar_sync.sql). Reject anonymous status and invalid Cron requests before enabling sync. Deploy the frontend.
 5. Before linking, check that a GET to the callback without parameters redirects to `/#calendar=cancel`. A redirect to `/#calendar=error` on this empty request indicates incomplete configuration. Check the function startup logs. Verify that the Cron secret is nonempty and matches Vault. A scheduled run with no active connections skips the HTTP call and cannot verify the secret.
-6. On the phone use **Više mogućnosti → Kalendar → Poveži Google račun**. Return to this panel within ten minutes, verify the Google account and choose categories before confirming. Test first with one synthetic category. In Samsung Calendar enable both calendars under that Google account and sync. Verify equal dates, changing a date, completion and restoring. Check the Samsung widget and ask Dot to list both calendars and read the test event if connected separately.
+6. On the phone use **Više mogućnosti → Kalendar → Poveži Google račun**. Return to this panel within ten minutes, verify the Google account and choose individual tasks and category filters before confirming. Test first with one synthetic category. In Samsung Calendar enable both calendars under that Google account and sync. Verify equal dates, changing a date, completion and restoring. Check the Samsung widget and ask Dot to list both calendars and read the test event if connected separately.
 7. For a production deployment use the public [app description](https://trenio.pages.dev/o-aplikaciji/), [privacy policy](https://trenio.pages.dev/privatnost/) and [terms](https://trenio.pages.dev/uvjeti/) on the deployment's own domain under Branding. Publish the OAuth app under Audience. Reconnect the same account after switching from Testing to obtain a production grant. Confirm both calendars and the category selection.
-8. Disconnecting clears the stored credential and leaves the Google calendars intact. Revoke the grant separately in the Google account if desired. Changes to exported items in another app may be overwritten. Calendar settings and credentials are excluded from backups.
+8. Disconnecting clears the stored credential and leaves the Google calendars intact. Revoke the grant separately in the Google account if desired. Changes to exported items in another app may be overwritten. Connection settings and credentials are excluded from backups.
 
 Run `deno check --no-config --no-lock --node-modules-dir=none supabase/functions/calendar-sync/index.ts` and `deno test --no-config --no-lock supabase/tests/calendar.test.ts`. Run the SQL test against an isolated migrated database with an assigned owner and a Supabase-style service role with BYPASSRLS.
 
@@ -86,7 +90,7 @@ The demo and connected Playwright checks use isolated local servers. The public-
 
 ## Backups
 
-Format 8 adds optional start times and durations to the format 7 workflow fields. The reader also accepts formats 1–7. Recovery requires all migrations in order.
+Format 10 preserves independent plan and deadline selections. The reader also accepts formats 1–9. Recovery requires all migrations in order.
 
 Under **Podaci i kopije**, preview and restore a validated export into an empty account. The same panel allows you to select the private OneDrive backup directory on a laptop. The app writes a verified file immediately, then checks weekly eligibility on startup, when reconnecting and hourly while open. Folder permissions may need renewal. Cloud sync is handled by OneDrive. Local verification covers the file on disk. Existing files are retained.
 

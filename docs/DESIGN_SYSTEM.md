@@ -39,6 +39,7 @@ Kontrasti: glavni tekst na pozadini 13,17:1, bijeli tekst glavnog gumba 14,35:1,
 Dopune objavljene 27. 12. 2026.
 
 - Odredi vrijeme i trajanje otvara dva polja ispod datuma i prikaz raspona po Zagrebu. Na 320 px polja su jedno ispod drugog. Red zadatka prikazuje sat uz stvarni dan, uključujući odgodu.
+- U Pregledu je gumb Sinkroniziraj uz znak na mobitelu i uz pretragu na laptopu. Kod prvog odabira otvara popis zadataka s datumom i brojem označenih stavki. Spremanje ostaje dostupno pri pomicanju popisa. U obrascu zadatka pod Prikaži u kalendaru nalaze se zasebne kvačice Planirani zadatak i Rok. Bez odgovarajućeg datuma opcija je onemogućena uz uputu. Redak zadatka prikazuje odabir plana, roka ili oboje. Zajednički popis grupira opcije s datumima po zadatku.
 - Više mogućnosti → Kalendar sadrži zasebne kontrole povratnih promjena, Dota i odabira vanjskih kalendara. Danas prikazuje sklopive preglede. Vanjski događaji imaju zasebnu sekciju bez checkboxa u Danas i Nadolazeće. Neuspješan dohvat dopušta ponovni pokušaj.
 
 Više mogućnosti → Kalendar otvara dijalog s uputama za Samsung Kalendar, potvrdom Google računa, izborom vrsta i kategorija, vremenom zadnje sinkronizacije s Googleom i ponovnim pokušajem. Status prijenosa ne potvrđuje prikaz na uređaju.

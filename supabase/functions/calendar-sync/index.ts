@@ -40,7 +40,7 @@ type Connection = Preferences & {
   owner_id: string; enabled: boolean; email: string | null; account_id: string | null
   approval: string | null; sealed_token: string | null; expires_at: string | null; lease_until: string | null
   plan_calendar: string | null; due_calendar: string | null; revision: number; synced_revision: number
-  external_read: boolean; external_ids: string[]; planning_blocked: number
+  selection_ready: boolean; external_read: boolean; external_ids: string[]; planning_blocked: number
   synced_at: string | null; failure: string | null
 }
 
@@ -56,7 +56,7 @@ function status(row: Connection | null) {
   if (!row || (!row.enabled && !pending)) return { state: 'off' }
   return {
     state: pending ? 'confirm' : 'on', email: row.email, approval: pending ? row.approval : null,
-    plans: row.plans, deadlines: row.deadlines, categories: row.categories,
+    selectionReady: !!row.selection_ready, plans: row.plans, deadlines: row.deadlines, categories: row.categories,
     writeback: !!row.writeback, dot: !!row.dot, externalRead: !!row.external_read, externalIds: row.external_ids ?? [],
     blocked: row.planning_blocked ?? 0, synced: row.synced_at, waiting: row.revision !== row.synced_revision,
     busy: !!row.lease_until && row.lease_until > now(), failure: row.failure,
@@ -103,7 +103,7 @@ async function googleFor(row: Connection) {
 async function sync(owner?: string) {
   const lease = crypto.randomUUID()
   const query = connections().update({ lease, lease_until: new Date(Date.now() + 120000).toISOString() })
-    .eq('enabled', true).or(available())
+    .eq('enabled', true).eq('selection_ready', true).or(available())
   if (owner) query.eq('owner_id', owner)
   const { data, error } = await query.select().maybeSingle()
   if (error) throw error
@@ -119,7 +119,7 @@ async function sync(owner?: string) {
     const google = await googleFor(row)
     async function snapshot(): Promise<CalendarTask[]> {
       const result = await admin.rpc('calendar_tasks', { target: row.owner_id })
-      if (result.error || !Array.isArray(result.data)) throw new Error('Missing snapshot')
+      if (result.error || !Array.isArray(result.data) || result.data.some(t => typeof t?.selected !== 'boolean' || typeof t.dueSelected !== 'boolean')) throw new Error('Missing snapshot')
       return result.data
     }
     const budget = { left: 60, until: Date.now() + 45000 }
@@ -176,9 +176,6 @@ async function sync(owner?: string) {
     }
     for (const field of fields) {
       const events = projectTasks(tasks, row, field, site)
-      if (row.dot && field === 'plan_calendar') {
-        for (const [id, report] of summaries(tasks, row, today)) events.set(id, report)
-      }
       if (!await google.reconcile(row[field]!, events, budget, calendars[field])) {
         await save({ ...release, failure: 'partial' })
         return
@@ -238,6 +235,9 @@ Deno.serve(async request => {
     if (body.action === 'sources' && row?.enabled && row.external_read) {
       return reply({ sources: await (await googleFor(row)).sources([row.plan_calendar, row.due_calendar]) })
     }
+    if (body.action === 'sync' && (!row?.enabled || !row.selection_ready || (row.lease_until && row.lease_until > now()))) {
+      return reply(status(row))
+    }
     if (row?.lease_until && row.lease_until > now()) return reply({}, 409)
 
     if (body.action === 'authorizeRead' && row?.enabled) {
@@ -278,13 +278,15 @@ Deno.serve(async request => {
         const options = await (await googleFor(row)).sources([row.plan_calendar, row.due_calendar])
         if (!externalIds.every(id => options.some(s => s.id === id))) return reply({}, 400)
       }
-      const query = connections().update({
-        enabled: true, writeback, dot, external_ids: externalIds, plans: body.plans, deadlines: body.deadlines, categories: body.categories,
-        approval: null, expires_at: null, synced_revision: 0, failure: null,
-      }).eq('owner_id', owner).or(available())
-      if (body.approval) query.eq('enabled', false).eq('approval', body.approval).gt('expires_at', now())
-      else query.eq('enabled', true)
-      if ((await query.select('owner_id').single()).error) return reply({}, 409)
+      // Older clients cannot confirm a transition that removes existing events.
+      const changes = body.selection
+      if (!Array.isArray(changes) || !changes.every(item => typeof item?.id === 'string' &&
+        Number.isSafeInteger(item.version) && typeof item.selected === 'boolean' && typeof item.dueSelected === 'boolean')) return reply({}, 400)
+      const result = await admin.rpc('save_calendar_selection', {
+        target: owner, confirmation: body.approval ?? null, changes,
+        settings: { plans: body.plans, deadlines: body.deadlines, categories: body.categories, writeback, dot, externalIds },
+      })
+      if (result.error) return reply({}, 409)
     } else if (body.action !== 'sync' || !row.enabled) return reply({}, 400)
     await sync(owner)
     return reply(status(await read(owner)))

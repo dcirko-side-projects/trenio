@@ -370,3 +370,17 @@ h1[tabindex="-1"]:focus,#draft-heading:focus,#category-heading:focus{outline:non
 .agenda details{padding-block:0}
 .agenda summary{cursor:pointer;min-height:44px;padding-block:12px;font-size:14px;font-weight:600}
 .agenda p{white-space:pre-wrap;font-size:14px;line-height:1.55}
+
+.calendar-sync{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:44px;padding:8px 12px;border:1px solid var(--border);border-radius:8px;background:var(--surface);font-size:14px;font-weight:600}
+.calendar-sync:hover{background:var(--soft)}
+.mobile-header .calendar-sync{margin-left:auto;margin-right:6px}
+@media(max-width:799px){.page-heading>.calendar-sync{display:none}}
+@media(max-width:359px){.calendar-sync{font-size:13px;padding:8px}}
+.calendar-choices{max-height:34dvh;overflow-y:auto;overscroll-behavior:contain}
+.calendar-choices>div{padding:10px 6px 4px;border-bottom:1px solid var(--border);overflow-wrap:anywhere}
+.calendar-fields{border:0;border-block:1px solid var(--border);padding:4px 0;margin:0 0 12px;min-width:0}
+.calendar-fields legend{font-weight:600;font-size:14px;padding:0 8px 0 0}
+.calendar-fields small{display:block}
+.calendar-fields input:disabled{cursor:default}
+.calendar-choices small{display:block;margin-top:3px}
+.calendar-save{position:sticky;bottom:0;background:var(--surface);padding:10px 0;border-top:1px solid var(--border)}

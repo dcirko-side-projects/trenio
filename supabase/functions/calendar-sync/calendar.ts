@@ -1,7 +1,7 @@
 import { interval, reminderInput } from '../_shared/time.ts'
 
 export type CalendarTask = {
-  id: string; title: string; planned: string | null; due: string | null
+  selected: boolean; dueSelected: boolean; id: string; title: string; planned: string | null; due: string | null
   version?: number; startTime?: string | null; durationMinutes?: number | null
 }
 export type Preferences = { plans: boolean; deadlines: boolean; categories: string[] | null; writeback?: boolean; dot?: boolean }
@@ -11,6 +11,7 @@ type Point = { date?: string; dateTime?: string; timeZone?: string }
 export type Event = {
   id: string
   etag: string
+  colorId?: string
   summary?: string
   description?: string
   start?: Point
@@ -25,7 +26,7 @@ export type Event = {
   iCalUID?: string
   creator?: { self?: boolean; email?: string }
 }
-export type Projection = Map<string, Required<Pick<Event, 'summary' | 'description' | 'start' | 'end' | 'transparency' | 'reminders' | 'extendedProperties'>>>
+export type Projection = Map<string, Pick<Event, 'colorId'> & Required<Pick<Event, 'summary' | 'description' | 'start' | 'end' | 'transparency' | 'reminders' | 'extendedProperties'>>>
 export type Budget = { left: number; until: number }
 
 export function plus(day: string, days: number) {
@@ -45,9 +46,11 @@ export function projectTasks(tasks: CalendarTask[], settings: Preferences, calen
   const events: Projection = new Map()
   const due = calendar === 'due_calendar'
   for (const task of tasks) {
+    if (due ? !settings.deadlines || task.dueSelected !== true : !settings.plans || task.selected !== true) continue
     const day = due ? task.due : task.planned
-    if (!day || (due ? !settings.deadlines : !settings.plans || (!task.startTime && settings.deadlines && day === task.due))) continue
+    if (!day) continue
     events.set(task.id, {
+      colorId: due ? '11' : '9',
       summary: (due ? 'ROK – ' : '') + task.title, description: site + '/#task=' + task.id,
       ...timing(day, due ? null : task.startTime, task.durationMinutes),
       reminders: { useDefault: false },
@@ -171,7 +174,7 @@ export function googleCalendar(token: string, request = fetch) {
         if (!simple(event)) throw new Error('Unexpected shared or recurring event')
         const wanted = pending.get(tags.task)
         pending.delete(tags.task)
-        if (wanted && event.summary === wanted.summary && event.description === wanted.description &&
+        if (wanted && event.colorId === wanted.colorId && event.summary === wanted.summary && event.description === wanted.description &&
           tags.version === wanted.extendedProperties.private?.version &&
           samePoint(event.start, wanted.start) && samePoint(event.end, wanted.end) &&
           (event.transparency ?? 'opaque') === wanted.transparency && event.reminders?.useDefault === false && !event.reminders.overrides?.length) continue

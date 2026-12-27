@@ -1,6 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useEffectEvent, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
-import { Archive, ArrowLeft, ArrowUpRight, Bell, CalendarDays, Check, Download, FileText, Folder, LayoutList, Lightbulb, ListTodo, LogOut, MoreHorizontal, Pin, Plus, RefreshCw, Repeat2, Search, Trash2, X } from 'lucide-react'
+import { Archive, ArrowLeft, ArrowUpRight, Bell, CalendarDays, CalendarSync, Check, Download, FileText, Folder, LayoutList, Lightbulb, ListTodo, LogOut, MoreHorizontal, Pin, Plus, RefreshCw, Repeat2, Search, Trash2, X } from 'lucide-react'
 import type { Session } from '@supabase/supabase-js'
 import { VersionConflict, configurationIncomplete, createLinkedTask, deleteRecord, loadData, removeCategory, saveCategory, saveRecord, snoozeReminder, supabase } from './data'
 import { archivedAt, addCalendarDays, compareTaskDueDates, compareTodayTasks, createDemo, formatDay, isTodayTask, planProgress, taskGroup, todayInZagreb, upcomingDate } from './domain'
@@ -19,6 +19,7 @@ import { useDevice } from './useDevice'
 import { StoragePanel } from './StoragePanel'
 import { interval, validTiming } from '../supabase/functions/_shared/time'
 import { AgendaList, useAgenda, visibleEvents } from './Agenda'
+import { calendarAction } from './calendar'
 import { CalendarPanel } from './CalendarPanel'
 import { clearNotifications, detachPush, notificationItems, pendingSnooze, type NotificationItem } from './notifications'
 
@@ -68,6 +69,8 @@ export function App() {
   const localOnly = !online && !!device.work
   const [storageOpen, setStorageOpen] = useState(false)
   const [calendar, setCalendar] = useState(() => new URLSearchParams(location.hash.slice(1)).get('calendar'))
+  const [syncing, setSyncing] = useState(false)
+  const calendarTrigger = useRef<HTMLButtonElement | null>(null)
   const agendaView = view === 'overview' && tab !== 'pinned'
   const schedule = useAgenda(online && remoteData !== empty && !calendar, owner, today, remoteData)
   const appointments = agendaView ? visibleEvents(schedule.agenda, upcoming ? tomorrow : today, upcoming ? until : today) : []
@@ -183,6 +186,25 @@ export function App() {
     setQuery(''); setNewCategory(''); setCategoryId(undefined); setView('overview'); setTab('today')
     setNotice(''); setSavedDestination(null); setError('')
   })
+  async function syncCalendar() {
+    await run(async () => {
+      setSyncing(true)
+      try {
+        const result = await calendarAction('sync')
+        if (result.state !== 'on' || result.selectionReady === false || result.failure === 'reauthorize') {
+          setCalendar('quick')
+          return
+        }
+        await refresh()
+        if (result.failure === 'retry') throw new Error('Sinkronizacija nije završena. Trenio će pokušati ponovno.')
+        if (result.failure === 'availability') throw new Error('Podaci o zauzetosti nisu dostupni. Provjeri odabrane kalendare.')
+        setNotice(result.busy || result.waiting || result.failure === 'partial'
+          ? 'Sinkronizacija je u tijeku. Trenio će automatski dovršiti prijenos.'
+          : 'Kalendar je usklađen s Googleom. Samsung prikazuje promjene nakon osvježavanja.')
+      } finally { setSyncing(false) }
+    }, syncCalendar)
+  }
+
   async function signOut() {
     if (!supabase || !owner) return
     if (device.work?.drafts.length && !window.confirm('Odjava briše lokalne nacrte koji još nisu spremljeni na poslužitelju. Nastaviti?')) return
@@ -540,6 +562,11 @@ export function App() {
   if (supabase && !session) return <Login />
   if (configurationIncomplete) return <main className="login-page"><h1>Postavke povezivanja nisu potpune</h1><p>Potrebni su Supabase URL i javni ključ. Provjeri .env prema README uputama.</p></main>
 
+  const syncButton = !demo && view === 'overview' && <button className="calendar-sync" aria-label="Sinkroniziraj kalendar"
+    disabled={!online || busy || data === empty} aria-busy={syncing}
+    onClick={event => { calendarTrigger.current = event.currentTarget; void syncCalendar() }}>
+    <CalendarSync size={18} aria-hidden="true" />{syncing ? 'U tijeku…' : 'Sinkroniziraj'}
+  </button>
   const brand = <button className="brand" aria-label="Trenio – Početna" onClick={goHome}>trenio<span>.</span></button>
   return <div className="app-shell">
     <a className="skip-link" href="#main">Preskoči na sadržaj</a>
@@ -555,12 +582,13 @@ export function App() {
       <div className="sidebar-bottom"><span className="avatar">T</span><div>Tvoj osobni prostor<small>{demo ? 'Probni prikaz' : session?.user.email}</small></div></div>
     </aside>
     <div className="workspace">
-      <header className="mobile-header">{brand}<button className="icon-button" aria-label="Otvori arhivu" onClick={() => navigate('archive')}><Archive size={21} /></button></header>
+      <header className="mobile-header">{brand}{syncButton}<button className="icon-button" aria-label="Otvori arhivu" onClick={() => navigate('archive')}><Archive size={21} /></button></header>
       {demo && <div className="demo-banner">Probni prikaz <span>Podaci se ne spremaju. Osvježavanje vraća primjere.</span></div>}
       {!online && !demo && !draft && !categoryForm && <OfflineNotice local={localOnly} />}
       <main id="main" className="main-content">
         <div className="page-heading">
           <div><p className="eyebrow">{view === 'overview' ? new Intl.DateTimeFormat('hr', { dateStyle: 'full', timeZone: 'Europe/Zagreb' }).format(new Date()) : 'TVOJ PROSTOR'}</p><h1 ref={pageTitle} tabIndex={-1}>{title}</h1><p className="subtitle">{upcoming ? 'Planirani zadaci i rokovi od sutra.' : view === 'overview' ? 'Ono što je važno, na jednom mjestu.' : view === 'archive' ? 'Najnovije na vrhu svake skupine.' : 'Organiziraj na svoj način.'}</p></div>
+          {syncButton}
           <button className="icon-button" aria-label="Otvori pretragu" onClick={() => navigate('search')}><Search size={21} /></button>
           <details className="page-menu" onClick={event => { if (event.target instanceof Element && event.target.closest('button')) event.currentTarget.open = false }}>
             <summary ref={pageMenuTrigger} aria-label="Više mogućnosti"><MoreHorizontal size={22} /></summary>
@@ -620,6 +648,7 @@ export function App() {
                   {view === 'search' && archivedAt(task) && <span>Arhivirano</span>}
                   {archivedAt(task) && <span>{task.skippedAt ? 'Preskočeno' : 'Dovršeno'} {new Date(archivedAt(task)!).toLocaleString('hr', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Europe/Zagreb' })}</span>}
                   {task.recurrence && <span><Repeat2 size={12} aria-hidden="true" />{task.recurrence.weekdays?.map(day => weekdayLabels[day - 1]).join(', ') ?? frequencies[task.recurrence.frequency]}</span>}
+                  {(task.calendarPlan || task.calendarDue) && !archivedAt(task) && <span><CalendarSync size={12} />Kalendar · {task.calendarPlan && task.calendarDue ? 'plan i rok' : task.calendarPlan ? 'plan' : 'rok'}</span>}
                   {task.deferredUntil && <span>Odgođeno do {formatDay(task.deferredUntil)}{timeLabel(task)}</span>}
                   {task.plannedDate && <span><CalendarDays size={12} />Planirano {formatDay(task.plannedDate)}{!task.deferredUntil && timeLabel(task)}</span>}
                   {task.dueDate && <span className={task.dueDate < today && !archivedAt(task) ? 'overdue' : ''}><CalendarDays size={12} />Rok {formatDay(task.dueDate)}</span>}
@@ -659,8 +688,8 @@ export function App() {
       </div>
     </dialog>
 
-    {owner && calendar && data !== empty && <CalendarPanel categories={data.categories} online={online} result={calendar}
-      close={() => { setCalendar(null); void refresh(); pageMenuTrigger.current?.focus() }} />}
+    {owner && calendar && data !== empty && <CalendarPanel categories={data.categories} tasks={data.tasks} refresh={refresh} online={online} result={calendar}
+      close={() => { setCalendar(null); void refresh(); (calendar === 'quick' ? calendarTrigger : pageMenuTrigger).current?.focus() }} />}
     {owner && storageOpen && <StoragePanel owner={owner} data={data} offline={device.work} config={device.folder}
       onOffline={device.setWork} onBackup={device.checkBackup} onClose={() => { setStorageOpen(false); pageMenuTrigger.current?.focus() }}
       onRestore={async () => { await reloadAfterChange(); setNotice(old => old || 'Kopija je vraćena.') }} />}
@@ -724,6 +753,19 @@ export function App() {
           <input id="item-title" className="title-input" required maxLength={300} placeholder={draft.kind === 'task' ? 'Što želiš napraviti?' : draft.item.kind === 'plan' ? 'Što želiš ostvariti?' : draft.item.kind === 'idea' ? 'Koja ti je ideja?' : 'Naslov bilješke'} value={draft.item.title} onChange={event => patchDraft({ title: event.target.value })} />
           <label className="field-label" htmlFor="item-category">Kategorija</label><select id="item-category" value={draft.item.categoryId ?? ''} onChange={event => patchDraft({ categoryId: event.target.value || null })}>{draft.item.categoryId && !data.categories.some(row => row.id === draft.item.categoryId) && <option disabled value={draft.item.categoryId}>Izbrisana kategorija</option>}<option value="">Bez kategorije</option>{orderedCategories(data.categories).map(category => <option key={category.id} value={category.id}>{categoryPath(data.categories, category.id)}</option>)}</select>
           {draft.kind === 'task' ? <TaskDates task={draft.item} linked={Boolean(sourceNote)} onChange={patchDraft} /> : <>{draft.item.kind === 'plan' && <><p className="quiet">Opiši plan. Ako želiš pratiti napredak, pretvori retke u korake pomoću ikone checkliste.</p><PlanProgress body={draft.item.body} /></>}<Suspense fallback={<p role="status">Otvaranje editora…</p>}><NoteEditor key={`${draft.item.id}:${draft.item.version}`} body={draft.item.body} disabled={busy} kind={draft.item.kind} onChange={body => patchDraft({ body })} /></Suspense>{checklistItems(draft.item.body).length > 0 && <section className="step-links" aria-label="Zadaci iz checkboxa"><p className="quiet">Checkbox može postati povezani zadatak. Promjena stanja checkboxa primjenjuje se spremanjem. Naslov zadatka uređuje se zasebno.</p>{draft.item.version === 0 && <p className="quiet">Prvo spremi sadržaj da možeš povezati zadatke.</p>}{checklistItems(draft.item.body).map(({ node, path }, index) => <div className="step-link" key={path.join('.')}><span>{contentText(node) || `Checkbox ${index + 1}`}</span>{node.attrs?.taskId ? <button type="button" className="text-button" disabled={busy} onClick={() => openLinkedTask(String(node.attrs?.taskId))}>Otvori povezani zadatak</button> : <button type="button" className="text-button" disabled={busy || localOnly || draft.item.version === 0 || !contentText(node).trim() || !draft.item.title.trim()} onClick={() => void linkStep(path)}>Stvori povezani zadatak</button>}</div>)}</section>}</>}
+          {draft.kind === 'task' && !archivedAt(draft.item) && !demo && <fieldset className="calendar-fields">
+            <legend>Prikaži u kalendaru</legend>
+            <label className="check-field"><input type="checkbox" disabled={!draft.item.plannedDate && !draft.item.deferredUntil}
+              checked={!!(draft.item.plannedDate || draft.item.deferredUntil) && !!draft.item.calendarPlan}
+              onChange={event => patchDraft({ calendarPlan: event.target.checked })} />
+              <span>Planirani zadatak{!draft.item.plannedDate && !draft.item.deferredUntil && <small>Dodaj planirani datum</small>}</span>
+            </label>
+            <label className="check-field"><input type="checkbox" disabled={!draft.item.dueDate}
+              checked={!!draft.item.dueDate && !!draft.item.calendarDue}
+              onChange={event => patchDraft({ calendarDue: event.target.checked })} />
+              <span>Rok{!draft.item.dueDate && <small>Dodaj datum roka</small>}</span>
+            </label>
+          </fieldset>}
           {draft.kind === 'task' && !archivedAt(draft.item) && !demo && taskPushPublicKey && <details className="task-reminder" open={Boolean(draft.item.remindAt)}>
             <summary>Dodatni podsjetnik</summary>
             <label className="field-label" htmlFor="remind-at">Datum i vrijeme podsjetnika</label>

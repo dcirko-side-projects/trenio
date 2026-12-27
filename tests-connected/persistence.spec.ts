@@ -471,7 +471,7 @@ test('plan se sprema kao plan, ponovno dohvaća i izvozi bez gubitka vrste', asy
   await page.getByRole('button', { name: 'Izvezi podatke', exact: true }).click()
   const download = await downloadEvent
   const payload = JSON.parse(await readFile((await download.path())!, 'utf8'))
-  expect(payload.formatVersion).toBe(8)
+  expect(payload.formatVersion).toBe(10)
   expect(payload.notes[0].kind).toBe('plan')
 })
 
@@ -760,7 +760,7 @@ test('tjedna kopija koristi odabranu mapu, čuva verzije i upozorava na izgublje
     let count = 0
     for await (const handle of folder.values()) if (handle.kind === 'file') {
       const backup = JSON.parse(await (await handle.getFile()).text())
-      if (backup.formatVersion === 8 && !backup.demo) count++
+      if (backup.formatVersion === 10 && !backup.demo) count++
     }
     return count
   })
@@ -838,7 +838,7 @@ for (const width of [320,390,1366]) test('raspored, odabir kalendara i Dot ' + w
   await panel.getByLabel('Obitelj').check()
   expect(await panel.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
   page.once('dialog', d => d.accept())
-  await panel.getByText('Spremi odabir').click()
+  await panel.getByRole('button', { name: 'Spremi odabir' }).click()
   await expect(panel.getByText(/Google je primio/)).toBeVisible()
   expect(settings).toMatchObject({ writeback:true,dot:true,externalIds:['ext'] })
   await page.keyboard.press('Escape')
@@ -863,4 +863,133 @@ for (const width of [320,390,1366]) test('raspored, odabir kalendara i Dot ' + w
   await save.click()
   await expect(page.getByText(/18:15–18:45/)).toBeVisible()
   expect(state.tasks).toMatchObject([{start_time:'18:15', duration_minutes:30}])
+})
+
+for (const width of [320, 390, 1366]) test('brza sinkronizacija i ručni odabir ' + width, async ({ page }) => {
+  await page.setViewportSize({ width, height: 844 })
+  const data = await setupBackend(page)
+  let ready = false, reject = true, attempts = 0
+  await page.route('**/functions/v1/calendar-sync', async route => {
+    const request = route.request()
+    const headers = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' }
+    if (request.method() === 'OPTIONS') return route.fulfill({ status: 204, headers })
+    const body = request.postDataJSON()
+    if (body.action === 'agenda') return route.fulfill({ headers, json: { events: [], reports: [] } })
+    if (body.action === 'sync') attempts++
+    if (body.action === 'save') {
+      expect(body.selection).toEqual([{ id: data.tasks[0].id, selected: true, dueSelected: false, version: 1 }])
+      if (reject) { reject = false; return route.fulfill({ status: 409, headers, json: {} }) }
+      Object.assign(data.tasks[0], { calendar_selected: true, calendar_due_selected: false, version: 2 })
+      ready = true
+    }
+    await route.fulfill({ headers, json: { state: 'on', plans: true, deadlines: true, categories: null,
+      email: 'owner@example.invalid', selectionReady: ready } })
+  })
+  const sync = page.getByRole('button', { name: 'Sinkroniziraj kalendar' })
+  const panel = page.getByRole('dialog', { name: 'Kalendar' })
+  await expect(sync).toBeEnabled()
+  await sync.press('Enter')
+  await expect(panel.getByText(/Nema aktivnih zadataka s datumom/)).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(sync).toBeFocused()
+  await page.getByRole('button', { name: 'Dodaj zadatak', exact: true }).click()
+  await page.getByLabel('Naziv zadatka').fill('Kontrola')
+  const toggle = page.getByRole('checkbox', { name: /Planirani zadatak/ })
+  await expect(toggle).not.toBeChecked()
+  const save = page.getByRole('button', { name: 'Spremi', exact: true })
+  await save.click()
+  await sync.click()
+  const choice = panel.getByRole('group', {name:'Kontrola'}).getByRole('checkbox', {name:/Plan ·/})
+  await choice.check()
+  await expect(panel.getByText('Odabrani zadaci · 1 od 1')).toBeVisible()
+  await page.screenshot({path:'.local/selection-' + width + '.png'})
+  page.once('dialog', d => d.accept())
+  await panel.getByRole('button', { name: 'Spremi odabir' }).click()
+  await expect(panel.getByRole('alert')).toBeVisible()
+  await expect(choice).toBeChecked()
+  page.once('dialog', d => d.accept())
+  await panel.getByRole('button', { name: 'Spremi odabir' }).click()
+  await expect(panel.getByText(/Google je primio/)).toBeVisible()
+  await page.keyboard.press('Escape')
+  await sync.click()
+  await expect(page.getByText(/Kalendar je usklađen/)).toBeVisible()
+  await expect(panel).toHaveCount(0)
+  expect(attempts).toBe(3)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  await page.screenshot({path:'.local/sync-home-' + width + '.png'})
+  await page.getByText('Kontrola', { exact: true }).click()
+  await expect(toggle).toBeChecked()
+  await toggle.uncheck()
+  data.rejectWrite = true
+  await save.click()
+  await expect(page.getByRole('alert')).toBeVisible()
+  await expect(toggle).not.toBeChecked()
+  data.rejectWrite = false
+  await save.click()
+  await expect(toggle).toHaveCount(0)
+  expect(data.tasks[0]).toMatchObject({calendar_selected: false})
+})
+
+for (const width of [320, 390, 1366]) test('plan i rok neovisno u obrascu i odabiru ' + width, async ({ page }) => {
+  await page.setViewportSize({ width, height: 844 })
+  const data = await setupBackend(page)
+  const day = todayInZagreb()
+  const plan = page.getByRole('checkbox', { name: /Planirani zadatak/ })
+  const deadline = page.getByRole('checkbox', { name: /^Rok/ })
+  const save = page.getByRole('button', { name: 'Spremi', exact: true })
+  await page.getByRole('button', { name: 'Dodaj zadatak', exact: true }).click()
+  await page.getByLabel('Naziv zadatka').fill('Predaja dokumentacije')
+  await expect(plan).not.toBeChecked()
+  await expect(deadline).toBeDisabled()
+  await page.getByLabel('Krajnji rok').fill(day)
+  await deadline.press('Space')
+  await expect(deadline).toBeChecked()
+  await page.screenshot({path:'.local/split-task-' + width + '.png'})
+  await save.click()
+  await expect(page.getByText('Kalendar · rok')).toBeVisible()
+  expect(data.tasks[0]).toMatchObject({calendar_selected: false, calendar_due_selected: true})
+  await page.getByText('Predaja dokumentacije', { exact: true }).click()
+  await expect(deadline).toBeChecked()
+  await plan.check()
+  data.rejectWrite = true
+  await save.click()
+  await expect(page.getByRole('alert')).toBeVisible()
+  await expect(plan).toBeChecked()
+  await expect(deadline).toBeChecked()
+  data.rejectWrite = false
+  await save.click()
+  await expect(page.getByText('Kalendar · plan i rok')).toBeVisible()
+  await page.route('**/functions/v1/calendar-sync', async route => {
+    const headers = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' }
+    if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers })
+    const body = route.request().postDataJSON()
+    if (body.action === 'agenda') return route.fulfill({ headers, json: { events: [], reports: [] } })
+    if (body.action === 'save') {
+      expect(body.selection).toEqual([{id:data.tasks[0].id, version:2, selected:true, dueSelected:false}])
+      Object.assign(data.tasks[0], {calendar_due_selected:false, version:3})
+    }
+    await route.fulfill({ headers, json: { state:'on', plans:true, deadlines:true, categories:null, selectionReady:true, email:'owner@example.invalid' } })
+  })
+  await page.getByLabel('Više mogućnosti', { exact:true }).click()
+  await page.getByRole('button', { name:'Kalendar',exact:true }).click()
+  const panel = page.getByRole('dialog', { name:'Kalendar' })
+  await panel.getByText('Odabrani zadaci · 1 od 1').click()
+  const choices = panel.getByRole('group', {name:'Predaja dokumentacije'})
+  await expect(choices.getByRole('checkbox',{name:/Plan ·/})).toBeChecked()
+  await choices.getByRole('checkbox',{name:/Rok ·/}).uncheck()
+  await page.screenshot({path:'.local/split-list-' + width + '.png'})
+  expect(await panel.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+  page.once('dialog', d => d.accept())
+  await panel.getByRole('button', {name:'Spremi odabir'}).click()
+  await expect(panel.getByText(/Google je primio/)).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(page.getByText('Kalendar · plan', {exact:true})).toBeVisible()
+  await expect(panel).toHaveCount(0)
+  await page.locator('.task-content').getByText('Predaja dokumentacije', { exact:true }).click()
+  await expect(plan).toBeChecked()
+  await expect(deadline).not.toBeChecked()
+  await plan.uncheck()
+  await save.click()
+  await expect(plan).toHaveCount(0)
+  expect(data.tasks[0]).toMatchObject({calendar_selected:false,calendar_due_selected:false})
 })

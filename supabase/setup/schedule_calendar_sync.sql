@@ -20,7 +20,7 @@ select cron.schedule('trenio-calendar', '*/2 * * * *', $job$
     ),
     body := '{"action":"run"}'::jsonb, timeout_milliseconds := 90000
   ) where exists (
-    select 1 from public.calendar_connections where enabled and failure is distinct from 'reauthorize'
+    select 1 from public.calendar_connections where enabled and selection_ready and failure is distinct from 'reauthorize'
       and (writeback or revision <> synced_revision or synced_at is null or synced_at < now() - interval '24 hours')
       and (lease_until is null or lease_until < now())
   );

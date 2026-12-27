@@ -1,7 +1,7 @@
 import type { Data, Note, Task } from './domain'
 import { backupFile, parseBackup } from './backup'
 import { loadData } from './data'
-import { todayInZagreb } from './domain'
+import { splitCalendarChoice, todayInZagreb } from './domain'
 
 export type Draft = { kind: 'task'; item: Task; reminderInput?: string } | { kind: 'note'; item: Note }
 export type PendingDraft = Draft & { localId: string }
@@ -40,8 +40,14 @@ async function deviceValue<T>(key: string, change?: (old: T | undefined) => T | 
   } finally { db.close() }
 }
 
-export const localWork = (owner: string, change?: (old?: LocalWork) => LocalWork | undefined) =>
-  deviceValue<LocalWork>('offline:' + owner, change)
+export async function localWork(owner: string, change?: (old?: LocalWork) => LocalWork | undefined) {
+  const work = await deviceValue<LocalWork>('offline:' + owner, change)
+  if (work) {
+    work.snapshot.tasks = work.snapshot.tasks.map(task => splitCalendarChoice(task))
+    for (const draft of work.drafts) if (draft.kind === 'task') draft.item = splitCalendarChoice(draft.item)
+  }
+  return work
+}
 export const backupFolder = (owner: string, change?: (old?: BackupFolder) => BackupFolder | undefined) =>
   deviceValue<BackupFolder>('backup:' + owner, change)
 

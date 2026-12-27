@@ -4,14 +4,43 @@ import { authorization, scope, tokenBox, readScopes } from '../functions/calenda
 
 import { edits, freeSlot, requests, resumeCommands, plan, type Change } from '../functions/calendar-sync/planning.ts'
 
-const task = { id: 'example', title: 'Ručak', planned: '2027-03-28', due: '2027-10-31' }
+const task = { selected: true, dueSelected: true, id: 'example', title: 'Ručak', planned: '2027-03-28', due: '2027-10-31' }
 const prefs = { plans: true, deadlines: true, categories: null }
 const site = 'https://example.invalid'
 const desired = projectTasks([task], prefs, 'plan_calendar', site)
 const budget = () => ({ left: 60, until: Date.now() + 5000 })
 
+Deno.test('selection gates both exports and inbound edits, while local reports retain unselected tasks', () => {
+  const hidden = { ...task, selected: false, dueSelected: false, version: 3 }
+  for (const field of ['plan_calendar', 'due_calendar'] as const) {
+    assert.equal(projectTasks([hidden], prefs, field, site).size, 0)
+  }
+  const event = { ...projectTasks([{ ...hidden, selected: true }], prefs, 'plan_calendar', site).get(task.id)!,
+    id: 'existing', etag: 'v', start: { date: '2027-03-30' }, end: { date: '2027-03-31' } }
+  assert.deepEqual(edits([hidden], prefs, { plan_calendar: [event], due_calendar: [] }), [])
+  assert.match(summaries([hidden], prefs, task.planned).get('day-' + task.planned)!.description, /Ručak/)
+})
+
+Deno.test('recolors the existing deadline once and removes only managed, deselected events and reports', async () => {
+  const due = projectTasks([task], prefs, 'due_calendar', site)
+  const writes: string[] = []
+  const google = googleCalendar('secret', (async (input, init) => {
+    writes.push(init!.method + ' ' + String(input).split('/').pop())
+    if (init!.method === 'DELETE') return new Response(null, { status: 204 })
+    assert.equal(JSON.parse(String(init!.body)).colorId, '11')
+    return Response.json({})
+  }) as typeof fetch)
+  const current = { ...due.get(task.id)!, id: 'deadline', etag: 'v' }
+  const report = { ...summaries([task], prefs, task.planned).get('day-' + task.planned)!, id: 'report', etag: 'r' }
+  assert(await google.reconcile('id', due, budget(), [{ ...current, colorId: undefined }]))
+  assert(await google.reconcile('id', due, budget(), [current]))
+  assert(await google.reconcile('id', new Map(), budget(), [current, report, { id: 'other', etag: 'other' }]))
+  assert.deepEqual(writes, ['PUT deadline', 'DELETE deadline', 'DELETE report'])
+})
+
 Deno.test('all-day dates, DST, equal dates, filters and deep link', () => {
   const plan = desired.get(task.id)!
+  assert.equal(plan.colorId, '9')
   assert.equal(plan.start.date, '2027-03-28')
   assert.equal(plan.end.date, '2027-03-29')
   assert.equal(plan.transparency, 'transparent')
@@ -19,9 +48,10 @@ Deno.test('all-day dates, DST, equal dates, filters and deep link', () => {
   assert.equal(plan.description, site + '/#task=example')
   const same = [{ ...task, planned: task.due }]
   const due = projectTasks(same, prefs, 'due_calendar', site).get(task.id)!
+  assert.equal(due.colorId, '11')
   assert.equal(due.end.date, '2027-11-01')
   assert.equal(due.summary, 'ROK – Ručak')
-  assert.equal(projectTasks(same, prefs, 'plan_calendar', site).size, 0)
+  assert.equal(projectTasks(same, prefs, 'plan_calendar', site).size, 1)
   assert.equal(projectTasks(same, { ...prefs, deadlines: false }, 'plan_calendar', site).size, 1)
   assert.equal(projectTasks([{ ...task, planned: null }], prefs, 'plan_calendar', site).size, 0)
   assert.equal(projectTasks([{ ...task, due: '2028-02-29' }], prefs, 'due_calendar', site).get(task.id)!.end.date, '2028-03-01')
@@ -151,4 +181,24 @@ Deno.test('retry adopts an unchanged command after a lost commit response, witho
   }) as typeof fetch)
   assert(await google.reconcile('id',desired,budget(),events))
   assert.deepEqual(writes,['PUT /calendar/v3/calendars/id/events/a'])
+})
+
+Deno.test('plan and deadline are independent even on the same day and gate inbound moves', () => {
+  const both = { ...task, due: task.planned, version: 3 }
+  const moved = (field: 'plan_calendar' | 'due_calendar') => ({
+    ...projectTasks([both], prefs, field, site).get(task.id)!, id: 'existing', etag: 'v',
+    start: { date: '2027-03-30' }, end: { date: '2027-03-31' },
+  })
+  const calendars = { plan_calendar: [moved('plan_calendar')], due_calendar: [moved('due_calendar')] }
+  for (const selected of [false, true]) for (const dueSelected of [false, true]) {
+    const current = [{ ...both, selected, dueSelected }]
+    assert.equal(projectTasks(current, prefs, 'plan_calendar', site).has(task.id), selected)
+    assert.equal(projectTasks(current, prefs, 'due_calendar', site).has(task.id), dueSelected)
+    assert.equal(projectTasks(current, { ...prefs, deadlines: false }, 'due_calendar', site).size, 0)
+    assert.equal(projectTasks(current, { ...prefs, plans: false }, 'plan_calendar', site).size, 0)
+    const changes = edits(current, prefs, calendars)
+    assert.equal(changes.length, selected || dueSelected ? 1 : 0)
+    assert.equal(changes[0]?.planned, selected ? '2027-03-30' : undefined)
+    assert.equal(changes[0]?.due, dueSelected ? '2027-03-30' : undefined)
+  }
 })

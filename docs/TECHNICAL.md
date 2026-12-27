@@ -1,12 +1,24 @@
 # Trenio — tehnički prijedlog
 
+## Odvojeni plan i rok — 27. 12. 2026.
+
+Migracija 20261227201812_calendar_plan_and_deadline.sql zadržava calendar_selected za plan i dodaje calendar_due_selected za rok. NULL nasljeđuje prijašnju zajedničku oznaku bez prepisivanja zadataka i mijenjanja verzija. Novi klijent upisuje obje vrijednosti. RPC za skupni odabir traži selected i dueSelected. Za povratne izmjene calendar_change provjerava uključenu vrstu i zasebne oznake, uključujući naziv plana. Događaji istog dana imaju neovisne odabire.
+
+Format 10 sprema calendarPlan i calendarDue. Čitač prihvaća formate 1–9. Pri otvaranju starih nacrta i kopija formata 9 zajednička oznaka prenosi se na postojeće datume. Za ponavljanje baza prenosi oba odabira. Izričit unos preko Dota uključuje samo plan.
+
+## Ručni odabir kalendara — 27. 12. 2026.
+
+Migracija 20261227151529_calendar_selection.sql dodaje tasks.calendar_selected i calendar_connections.selection_ready, oba zadano isključena. Funkcija calendar-sync i Cron provjeravaju potvrdu prije prijenosa. RPC save_calendar_selection dostupan je samo ulozi service_role i u jednoj transakciji provjerava vezu, vlasništvo, verzije i aktivnost promijenjenih zadataka. Izvoz formata 9 čuva odabir. Formati 1–8 pri oporavku ostavljaju ga isključenim.
+
+calendar_tasks i dalje obuhvaća sve aktivne termine u uključenim kategorijama radi zauzetosti i lokalnih pregleda. projectTasks propušta samo izričito označene zadatke. Google colorId 9 označava plan, a 11 rok. Usklađivanje uspoređuje i boju postojećih događaja. Povratni upis provjerava oznaku i u bazi. Izričite naredbe iz kalendara stvaraju označene zadatke. Prvo usklađivanje nakon potvrde uklanja i stare Trenijeve događaje pregleda.
+
 ## Termini i povratni prijenos — objavljeno 27. 12. 2026.
 
 Migracija 20261227092954_calendar_scheduling.sql dodaje start_time i duration_minutes s provjerom para. Ponavljanje prenosi lokalni sat, a trajanje se računa u stvarnim minutama. Dijeljeni modul supabase/functions/_shared/time.ts bira prvi jesenski termin i pomiče nepostojeći proljetni termin za sat unaprijed. Izvoz formata 8 i oba postupka oporavka čuvaju sat i trajanje. Čitač prihvaća i formate 1–7.
 
 Veza je zadano jednosmjerna. Za povratne izmjene raspored provjerava Google svake dvije minute čak i bez nove lokalne revizije. Verzija zadatka putuje kao privatna oznaka. U prvom prolazu događaji bez verzije dobivaju stanje iz Trenija. Oba kalendara čitaju se prije pisanja. Promjene se spajaju po zadatku uz provjeru vlasnika, zaključavanja, odabira, arhive i verzije kroz calendar_change. Isti ETag vrijedi pri povratnom pisanju. Novije revizije ostaju za sljedeći prolaz. Rokovi prihvaćaju samo jedan cijeli dan.
 
-Za Dot se prije pretvaranja događaja u plan u istoj transakciji sprema potvrda u calendar_receipts. Ključ čine vlasnik, kalendar i događaj. Početni ETag omogućuje siguran nastavak nakon prekida bez ponovnog umetanja. Tablica ima RLS i dostupna je samo poslužitelju. Pregledi su prozirni Google događaji bez podsjetnika, a sadržaj je ograničen na 7000 znakova po pregledu.
+Za Dot se prije pretvaranja događaja u plan u istoj transakciji sprema potvrda u calendar_receipts. Ključ čine vlasnik, kalendar i događaj. Početni ETag omogućuje siguran nastavak nakon prekida bez ponovnog umetanja. Tablica ima RLS i dostupna je samo poslužitelju. Pregledi u aplikaciji ograničeni su na 7000 znakova po pregledu.
 
 Odobrenje za čitanje vanjskih kalendara zaseban je OAuth postupak s provjerom identiteta istog računa. Osnovna veza ostaje aktivna tijekom postupka. Dodatne dozvole su calendar.calendarlist.readonly i calendar.events.readonly. Odabir se provjerava prema Googleovu popisu. Funkcija čita pojedinačne termine uključujući ponavljanja i spaja iste iCalUID i početak. Vanjski događaji ostaju u memoriji, bez izvoza i offline pohrane. Postupak provjere i objave opisan je u README-u. Dodatna privola na produkciji potvrđena je 27. 12. za isti račun, uz odabir samo glavnog kalendara.
 

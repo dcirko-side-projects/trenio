@@ -111,6 +111,13 @@ Unutar dogovorenog funkcionalnog opsega nema preostale planirane razvojne faze. 
 - [x] Potvrditi novu privolu, odabir samo glavnog kalendara i prikaz vanjskog događaja za 7 i 30 dana.
 - [x] Potvrditi unos iz Dota i čitanje tjednog pregleda, pomicanje na Samsungu, promjenu trajanja iz Trenija i uklanjanje odobrenih probnih zapisa.
 
+### Izbor zadataka za kalendar — 27. 12. 2026.
+
+- [x] Objaviti sinkronizaciju s početne, ručni odabir, plave planove i crvene rokove te preglede samo u Treniju.
+- [x] Vlasnik je potvrdio rad prve verzije odabira.
+- [x] Odvojiti plan i rok pri unosu, uređivanju i u zajedničkom popisu te objaviti nadogradnju.
+- [ ] Provjeriti odvojeni odabir na fizičkom Samsungu i widgetu.
+
 ## Za kasniju razradu — 24. 12. 2026.
 
 - [ ] Trenio widget na početnom zaslonu mobitela, poput widgeta za vrijeme ili WhatsApp. Naknadno dogovoriti sadržaj i radnje.

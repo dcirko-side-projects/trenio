@@ -8,11 +8,11 @@ do $$ begin
     then raise exception 'Unexpected scheduling grants'; end if;
 end $$;
 
-insert into public.calendar_connections(owner_id,enabled,sealed_token,account_id,email,lease,lease_until,writeback,dot,plan_calendar)
-values(auth.uid(),true,'test','test','test@example.invalid','30000000-0000-4000-8000-000000000001',now()+interval '1 minute',true,true,'calendar');
+insert into public.calendar_connections(owner_id,enabled,sealed_token,account_id,email,lease,lease_until,writeback,dot,plan_calendar,selection_ready)
+values(auth.uid(),true,'test','test','test@example.invalid','30000000-0000-4000-8000-000000000001',now()+interval '1 minute',true,true,'calendar',true);
 set local role authenticated;
-select public.restore_empty_backup('{"formatVersion":8,"demo":false,"categories":[],"notes":[],"tasks":[
-  {"id":"20000000-0000-4000-8000-000000000001","title":"Test","plannedDate":"2027-01-02","dueDate":"2027-01-04",
+select public.restore_empty_backup('{"formatVersion":9,"demo":false,"categories":[],"notes":[],"tasks":[
+  {"id":"20000000-0000-4000-8000-000000000001","title":"Test","calendarSelected":true,"plannedDate":"2027-01-02","dueDate":"2027-01-04",
    "startTime":"09:00","durationMinutes":45,"recurrence":{"frequency":"daily","plannedDay":2,"dueDay":4},"version":2,"pinned":false}
 ]}');
 reset role;
@@ -50,7 +50,7 @@ do $$ begin
   exception when check_violation then null; end;
   update public.tasks set completed_at=now() where title='Test';
   if not exists(select from public.tasks where title='Test' and planned_date='2027-01-04'
-    and due_date='2027-01-06' and start_time='14:00' and duration_minutes=60 and completed_at is null)
+    and calendar_selected and due_date='2027-01-06' and start_time='14:00' and duration_minutes=60 and completed_at is null)
     then raise exception 'Repeat lost timing'; end if;
 end $$;
 rollback;

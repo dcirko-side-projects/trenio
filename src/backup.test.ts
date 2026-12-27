@@ -19,7 +19,7 @@ describe('sigurnosna kopija', () => {
     expect(parseBackup(JSON.stringify(old)).notes[0].kind).toBe('note')
     const next = backup(); next.notes[0].kind = 'plan'
     const restored = parseBackup(JSON.stringify(next))
-    expect(restored.formatVersion).toBe(8)
+    expect(restored.formatVersion).toBe(10)
     expect(restored.notes[0].kind).toBe('plan')
     expect(recoverySql(restored)).toContain("restored.kind is distinct from row->>'kind'")
     const invalid = JSON.parse(JSON.stringify(next)); invalid.notes[0].kind = 'unknown'
@@ -66,9 +66,22 @@ describe('sigurnosna kopija', () => {
       expect(() => createBackup({ ...data, tasks: [{ ...task, ...invalid }] }, false)).toThrow()
     }
   })
+  it('čuva odabir kalendara i ne uključuje zadatke iz starih kopija', () => {
+    const next = backup()
+    const task = { ...next.tasks[0], dueDate: '2026-10-28' }
+    for (const calendarPlan of [true, false]) for (const calendarDue of [true, false]) {
+      const flags = { calendarPlan, calendarDue }
+      expect(createBackup({ ...data, tasks: [{ ...task, ...flags }] }, false).tasks[0]).toMatchObject(flags)
+    }
+    const legacy = { ...next, formatVersion: 9, tasks: [{ ...task, calendarSelected: true }] }
+    expect(parseBackup(JSON.stringify(legacy)).tasks[0]).toMatchObject({ calendarPlan: true, calendarDue: true })
+    expect(parseBackup(JSON.stringify({ ...backup(), formatVersion: 8 })).tasks[0].calendarPlan).toBeFalsy()
+    expect(() => parseBackup(JSON.stringify({ ...legacy, formatVersion: 8 }))).toThrow()
+    expect(() => parseBackup(JSON.stringify({ ...next, tasks: [{ ...task, calendarPlan: 'false' }] }))).toThrow()
+  })
   it('odbija oštećen JSON i nepodržanu verziju formata', () => {
     expect(() => parseBackup('{')).toThrow()
-    expect(() => parseBackup(JSON.stringify({ ...backup(), formatVersion: 9 }))).toThrow()
+    expect(() => parseBackup(JSON.stringify({ ...backup(), formatVersion: 11 }))).toThrow()
   })
   it('čuva izvorne dane ponavljanja i čita format 5 bez ponavljanja', () => {
     const next = backup()
